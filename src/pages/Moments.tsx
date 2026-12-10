@@ -4,6 +4,7 @@ import { coverOf, useStore } from '../lib/store'
 import { go } from '../lib/router'
 import { isUpcoming } from '../lib/stats'
 import { momentColor, type ColorName } from '../lib/colors'
+import { themeFor, THEME_NAMES } from '../lib/themes'
 import { byCountry, cityNights, duration, mediaForCity, modeOf, staysForCity, type CityGroup, type CountryGroup } from '../lib/cities'
 import { daysBetween, fmtDate, fmtRange, hashStr, plural } from '../lib/util'
 import { Lightbox } from '../components/Lightbox'
@@ -62,6 +63,12 @@ function spread(anchors: ([number, number] | null)[], w: number, h: number): ([n
     }
   }
   return pos
+}
+
+/** A trip's own cover photo, or the scene drawn from the words in its title and story. */
+function tripPicture(m: Moment, media: Media[]): string {
+  const cover = coverOf(m, media)
+  return (cover && (cover.thumb_url || (cover.kind === 'photo' ? cover.url : ''))) || themeFor(m).image
 }
 
 function CountryCard({ group, media }: { group: CountryGroup; media: Media[] }) {
@@ -156,6 +163,7 @@ function CountryCard({ group, media }: { group: CountryGroup; media: Media[] }) 
                 return (
                   <li key={m.id}>
                     <Link to={`moments/${m.id}`} className="country-trip">
+                      <img className="country-trip-pic" src={tripPicture(m, media)} alt="" loading="lazy" />
                       <span className="country-trip-title">{m.title}</span>
                       <span className="country-trip-meta">
                         <span className="date-chip">
@@ -333,7 +341,9 @@ export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {
   const photos = items.filter((x) => x.kind === 'photo').length
   const videos = items.length - photos
   const cover = coverOf(moment, media)
-  const backdrop = cover ? (cover.kind === 'photo' ? cover.url : cover.thumb_url) : ''
+  const art = themeFor(moment)
+  const photo = cover ? (cover.kind === 'photo' ? cover.url : cover.thumb_url) : ''
+  const backdrop = photo || art.image
 
   return (
     <div className="page detail">
@@ -341,8 +351,8 @@ export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {
         All trips
       </Link>
 
-      <header className={`detail-hero ${backdrop ? 'has-photo' : `bg-${momentColor(moment)}`}`}>
-        {backdrop && <img className="detail-hero-photo" src={backdrop} alt="" />}
+      <header className={`detail-hero has-photo ${photo ? '' : 'has-art'}`} title={photo ? undefined : `Background drawn from the trip's words: ${THEME_NAMES[art.theme]}. A cover photo replaces it.`}>
+        <img className="detail-hero-photo" src={backdrop} alt="" />
         <div className="detail-hero-text">
           <p className="detail-kind">
             {moment.kind === 'trip' ? 'Trip' : 'Celebration'} in {moment.place}

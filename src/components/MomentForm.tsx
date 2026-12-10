@@ -4,6 +4,7 @@ import { countryAt, searchPlaces, type PlaceHit } from '../lib/geo'
 import { useStore } from '../lib/store'
 import { normalizeMoment } from '../lib/cities'
 import { nowIso, toDateStr, uid } from '../lib/util'
+import { themeImage, themeOf, THEME_NAMES } from '../lib/themes'
 import { Modal, Segmented } from './ui'
 
 interface Props {
@@ -166,6 +167,14 @@ export function MomentForm({ moment, at, onClose, onSaved }: Props) {
           <span>The story</span>
           <textarea value={story} onChange={(e) => setStory(e.target.value)} rows={4} placeholder="What you want to remember about it, or what you are looking forward to" />
         </label>
+
+        <div className="theme-preview" style={{ backgroundImage: `url("${themeImage(themeOf(title, story, kind), moment?.id ?? 'new')}")` }} role="img" aria-label={`Card background: ${THEME_NAMES[themeOf(title, story, kind)]}`}>
+          <p>
+            <strong>{title.trim() || 'Your title'}</strong>
+            <span>Background: {THEME_NAMES[themeOf(title, story, kind)]}</span>
+          </p>
+        </div>
+        <p className="field-help">The background follows the words in the title and story (Christmas, beach, anniversary, concert, road trip and so on). A cover photo replaces it once you add photos.</p>
 
         {error && <p className="form-error" role="alert">{error}</p>}
 

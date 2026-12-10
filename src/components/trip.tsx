@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import type { CityStop, Flight, Moment, Stay, Who } from '../lib/types'
+import type { CityStop, Flight, Media, Moment, Stay, Who } from '../lib/types'
+import { findPlacePic, type PlacePic } from '../lib/placePics'
 import { cityOfStay } from '../lib/cities'
 import { useStore } from '../lib/store'
 import { findAirport } from '../lib/geo'
+import { searchAirports, type AirportHit } from '../lib/airportSearch'
 import { journeyCaption, outboundLegs, whoLabel } from '../lib/journeys'
 import { readTicket, type TicketFlight } from '../lib/ticket'
 import { flightKm } from '../lib/stats'
@@ -92,6 +94,85 @@ export function BoardingPass({ flight, onEdit }: { flight: Flight; onEdit?: () =
   )
 }
 
+/**
+ * One end of a flight: a search box that finds airports by city, airport name or code, and the
+ * three-letter code it resolves to. The code can still be typed directly.
+ */
+function AirportField({ label, code, city, example, onCode, onCity }: { label: string; code: string; city: string; example: [string, string]; onCode: (v: string) => void; onCity: (v: string) => void }) {
+  const [hits, setHits] = useState<AirportHit[]>([])
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    searchAirports(city).then((list) => live && setHits(list))
+    return () => {
+      live = false
+    }
+  }, [city, open])
+
+  useEffect(() => {
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    window.addEventListener('pointerdown', away)
+    return () => window.removeEventListener('pointerdown', away)
+  }, [])
+
+  const pick = (h: AirportHit) => {
+    onCode(h.code)
+    onCity(h.city || h.name)
+    setOpen(false)
+  }
+
+  return (
+    <div className="row airpick-row">
+      <div className="field airpick" ref={box}>
+        <span>{label}: search a city or airport</span>
+        <input
+          value={city}
+          onChange={(e) => {
+            onCity(e.target.value)
+            setOpen(true)
+          }}
+          onFocus={() => city.trim().length >= 2 && !code && setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && open && hits[0]) {
+              e.preventDefault()
+              pick(hits[0])
+            }
+            if (e.key === 'Escape') setOpen(false)
+          }}
+          placeholder={example[1]}
+          maxLength={40}
+          aria-label={`${label}: search a city or airport`}
+          role="combobox"
+          aria-expanded={open && hits.length > 0}
+          autoComplete="off"
+        />
+        {open && city.trim().length >= 2 && (
+          <ul className="hits airpick-list">
+            {hits.length === 0 && <li className="muted">No airport found for that. Try the city’s name, or type the code on the right.</li>}
+            {hits.map((h) => (
+              <li key={h.code}>
+                <button type="button" onClick={() => pick(h)}>
+                  <strong>
+                    <span className="airpick-code">{h.code}</span> {h.name}
+                  </strong>
+                  <span>{h.city ? `${h.city}, ${h.km} km from the centre` : h.large ? 'Major airport' : 'Regional airport'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <label className="field field-narrow">
+        <span>Code</span>
+        <input className="code-input" value={code} onChange={(e) => onCode(e.target.value.toUpperCase())} placeholder={example[0]} maxLength={3} aria-label={`${label}: airport code`} />
+      </label>
+    </div>
+  )
+}
+
 function useAirport(code: string) {
   const [state, setState] = useState<{ code: string; name: string; lat: number | null; lng: number | null } | null>(null)
   useEffect(() => {
@@ -155,6 +236,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
     setConfirmation(t.confirmation)
     if (t.who) setWho(t.who)
     const missing = [!t.number && 'flight number', (!t.from || !t.to) && 'airports', !t.depart && 'date', !t.arrive && 'arrival time'].filter(Boolean)
+    if (t.guessed && t.from && t.to) return setTicketNote(`Filled in from the ticket. It printed no airport codes, so ${t.from} and ${t.to} were picked from the city names. Check them.`)
     setTicketNote(missing.length ? `Filled in from the ticket. Not found: ${missing.join(', ')}. Check the rest too.` : 'Filled in from the ticket. Check it against the ticket before saving.')
   }
 
@@ -208,7 +290,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (from.trim().length !== 3 || to.trim().length !== 3) return setError('Use the three-letter airport codes, like LHR and HND.')
+    if (from.trim().length !== 3 || to.trim().length !== 3) return setError('Pick both airports from the search, or type their three-letter codes.')
     if (arrive && depart && arrive < depart) return setError('The arrival is before the departure. Both are local times, so add the date the flight lands.')
     const f: Flight = {
       id: flight?.id ?? uid(),
@@ -232,7 +314,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
   }
 
   const hint = (state: ReturnType<typeof useAirport>, code: string) =>
-    code.trim().length !== 3 ? 'Three letters' : !state ? 'Looking it up' : state.name ? state.name : 'Not in the airport list, so its distance won’t be counted'
+    code.trim().length !== 3 ? 'Type a city or airport name and pick from the list' : !state ? 'Looking it up' : state.name ? `${state.code}: ${state.name}` : 'Not in the airport list, so its distance won’t be counted'
 
   return (
     <Modal title={flight ? 'Edit flight' : 'Add a flight'} onClose={onClose}>
@@ -290,27 +372,9 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
             <input value={number} onChange={(e) => setNumber(e.target.value)} placeholder="AB 123" maxLength={10} />
           </label>
         </div>
-        <div className="row">
-          <label className="field field-narrow">
-            <span>From</span>
-            <input className="code-input" value={from} onChange={(e) => setFrom(e.target.value.toUpperCase())} placeholder="LHR" maxLength={3} />
-          </label>
-          <label className="field">
-            <span>City or airport</span>
-            <input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="London" maxLength={40} />
-          </label>
-        </div>
+        <AirportField label="From" code={from} city={fromCity} example={['LHR', 'London']} onCode={setFrom} onCity={setFromCity} />
         <p className={`field-help ${a?.name ? 'is-ok' : ''}`}>{hint(a, from)}</p>
-        <div className="row">
-          <label className="field field-narrow">
-            <span>To</span>
-            <input className="code-input" value={to} onChange={(e) => setTo(e.target.value.toUpperCase())} placeholder="HND" maxLength={3} />
-          </label>
-          <label className="field">
-            <span>City or airport</span>
-            <input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="Tokyo" maxLength={40} />
-          </label>
-        </div>
+        <AirportField label="To" code={to} city={toCity} example={['HND', 'Tokyo']} onCode={setTo} onCity={setToCity} />
         <p className={`field-help ${b?.name ? 'is-ok' : ''}`}>{hint(b, to)}</p>
         <div className="row">
           <label className="field">
@@ -409,13 +473,56 @@ export function JourneyCard({ moment }: { moment: Moment }) {
 
 export const nightsOf = (s: Stay) => (s.check_in && s.check_out ? Math.max(0, daysBetween(s.check_in, s.check_out)) : 0)
 
-export function StayCard({ stay, onEdit }: { stay: Stay; onEdit?: () => void }) {
+/**
+ * The picture beside a stay: your own photo if you picked one, otherwise a picture found by the
+ * hotel's name (well-known hotels have one; a street address or a private rental will not),
+ * otherwise the bed icon.
+ */
+function StayPic({ stay, own, onOpen }: { stay: Stay; own: Media | null; onOpen?: (m: Media) => void }) {
+  const [web, setWeb] = useState<PlacePic | null>(null)
+  const [broken, setBroken] = useState(false)
+  const isAddress = /^\d/.test(stay.name.trim())
+
+  useEffect(() => {
+    setWeb(null)
+    setBroken(false)
+    if (own || isAddress) return
+    let live = true
+    findPlacePic(stay.name, stay.city)
+      .then((pic) => live && setWeb(pic))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [own, isAddress, stay.name, stay.city])
+
+  if (own) {
+    return (
+      <button type="button" className="stay-pic" onClick={() => onOpen?.(own)} aria-label={`Open your photo of ${stay.name}`}>
+        <img src={own.thumb_url || own.url} alt="" loading="lazy" />
+      </button>
+    )
+  }
+  if (web && !broken) {
+    return (
+      <a className="stay-pic is-web" href={web.page} target="_blank" rel="noreferrer" title={`Photo from ${web.source}: ${web.title}. Open its page for the author and licence.`}>
+        <img src={web.url} alt={`${stay.name}, from ${web.source}`} loading="lazy" onError={() => setBroken(true)} />
+        <span className="place-pic-src">{web.source === 'Wikimedia Commons' ? 'Commons' : web.source}</span>
+      </a>
+    )
+  }
+  return (
+    <span className="stay-icon" aria-hidden="true">
+      <Icon name="bed" size={22} />
+    </span>
+  )
+}
+
+export function StayCard({ stay, onEdit, own = null, onOpen }: { stay: Stay; onEdit?: () => void; own?: Media | null; onOpen?: (m: Media) => void }) {
   const nights = nightsOf(stay)
   return (
     <article className="stay">
-      <span className="stay-icon" aria-hidden="true">
-        <Icon name="bed" size={22} />
-      </span>
+      <StayPic stay={stay} own={own} onOpen={onOpen} />
       <div className="stay-text">
         <h5 className="stay-name">{stay.name}</h5>
         <p>{stay.city}</p>
@@ -438,8 +545,12 @@ export function StayCard({ stay, onEdit }: { stay: Stay; onEdit?: () => void }) 
 }
 
 export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Moment; stay?: Stay; city?: CityStop; onClose: () => void }) {
-  const { saveMoment, say } = useStore()
+  const { saveMoment, say, media, upload } = useStore()
   const home = stay ? cityOfStay(moment, stay) : forCity ?? moment.cities[0]
+  const [photoId, setPhotoId] = useState<string | null>(stay?.photo_id ?? null)
+  const [uploading, setUploading] = useState(false)
+  const photoPicker = useRef<HTMLInputElement>(null)
+  const choices = useMemo(() => media.filter((x) => x.moment_id === moment.id && x.kind === 'photo').slice(0, 24), [media, moment.id])
   const [name, setName] = useState(stay?.name ?? '')
   const [cityId, setCityId] = useState(home.id)
   const [checkIn, setCheckIn] = useState(stay?.check_in ?? home.arrive)
@@ -465,7 +576,7 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
     e.preventDefault()
     if (!name.trim()) return setError('Add the name of the place you stayed.')
     if (checkOut && checkOut < checkIn) return setError('Check-out is before check-in.')
-    const s: Stay = { id: stay?.id ?? uid(), name: name.trim(), city: moment.cities.find((c) => c.id === cityId)?.name ?? home.name, check_in: checkIn, check_out: checkOut || checkIn, confirmation: confirmation.trim().toUpperCase(), note: note.trim() }
+    const s: Stay = { id: stay?.id ?? uid(), name: name.trim(), city: moment.cities.find((c) => c.id === cityId)?.name ?? home.name, check_in: checkIn, check_out: checkOut || checkIn, confirmation: confirmation.trim().toUpperCase(), note: note.trim(), photo_id: photoId }
     save([...moment.stays.filter((x) => x.id !== s.id), s], stay ? 'Stay saved' : 'Stay added')
   }
 
@@ -516,8 +627,42 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
           </label>
           <label className="field">
             <span>Note</span>
-            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Room with the balcony" maxLength={120} />
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Room with the balcony" maxLength={300} />
           </label>
+        </div>
+        <div className="field">
+          <span>Picture</span>
+          <div className="pic-grid" role="group" aria-label="Choose a picture for this stay">
+            {choices.map((x) => (
+              <button key={x.id} type="button" className="pic-choice" aria-pressed={photoId === x.id} onClick={() => setPhotoId(photoId === x.id ? null : x.id)} aria-label={x.caption || 'Trip photo'}>
+                <img src={x.thumb_url || x.url} alt="" loading="lazy" />
+              </button>
+            ))}
+            <input
+              ref={photoPicker}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                setUploading(true)
+                setError('')
+                const { added, errors } = await upload([file], { moment_id: moment.id })
+                setUploading(false)
+                if (added[0]) setPhotoId(added[0].id)
+                else setError(errors[0] ?? 'That photo could not be added.')
+                if (photoPicker.current) photoPicker.current.value = ''
+              }}
+            />
+            <button type="button" className="pic-choice pic-add" onClick={() => photoPicker.current?.click()} disabled={uploading}>
+              <Icon name="plus" size={18} />
+              <span>{uploading ? 'Adding' : 'New photo'}</span>
+            </button>
+          </div>
+          <p className="field-help field-help-flat">
+            {photoId ? 'Your photo is shown beside the stay. Press it again to unpick it.' : 'Pick or add your own photo of the place. Without one, a well-known hotel gets a picture found by its name; a rental or an address has none to find.'}
+          </p>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <footer className="form-foot">

@@ -30,6 +30,8 @@ export interface Stay {
   check_out: string
   confirmation: string
   note: string
+  /** One of your own photos to show beside the stay. Without one, a picture is looked up by the stay's name. */
+  photo_id?: string | null
 }
 
 export type SpotKind = 'sight' | 'food' | 'nature' | 'culture' | 'night' | 'other'

@@ -1,5 +1,7 @@
 import type { Who } from './types'
 import { loadAirports } from './geo'
+import { cityFinder } from './places'
+import { mainAirport } from './airportSearch'
 import { addDays } from './util'
 
 /**
@@ -21,6 +23,8 @@ export interface TicketFlight {
   seat: string
   confirmation: string
   who: Who | null
+  /** True when the airports were worked out from city names because no airport codes were printed. */
+  guessed?: boolean
 }
 
 /** Two-letter airline codes worth recognising without the word "flight" next to them. */
@@ -113,7 +117,8 @@ function findAirports(text: string, known: Set<string>): string[] {
 
 /** Turns the lines of a ticket into flights. `near` is the trip's start date. */
 export async function parseTicket(lines: string[], names: { a: string; b: string }, near: string): Promise<TicketFlight[]> {
-  const known = new Set((await loadAirports()).keys())
+  const airportMap = await loadAirports()
+  const known = new Set(airportMap.keys())
   const all = lines.join('\n')
 
   const ref = all.match(/(?:booking\s*(?:ref(?:erence)?|code|number|no\.?)|confirmation(?:\s*(?:code|number|no\.?))?|record\s*locator|reservation\s*(?:code|number|no\.?)|airline\s*ref(?:erence)?|\bPNR\b|locator)\s*[:#-]?\s*([A-Z0-9]{5,8})\b/i)
@@ -134,8 +139,31 @@ export async function parseTicket(lines: string[], names: { a: string; b: string
     }
   })
 
+  // Tickets that print "Vancouver to Quebec" with no airport codes: the cities are looked up and
+  // each one's main airport is used. The city list is only loaded when a flight needs it.
+  let cities: Awaited<ReturnType<typeof cityFinder>> | null = null
+  const byCity = (text: string): string[] => {
+    if (!cities) return []
+    const found = cities.find(text.replace(/\([^)]*\)/g, ' '), null)
+    const codes: string[] = []
+    for (const c of found) {
+      const code = mainAirport(airportMap, c)?.code
+      if (code && !codes.includes(code)) codes.push(code)
+      if (codes.length === 2) break
+    }
+    return codes
+  }
+
   const build = (text: string, mark?: { code: string; digits: string }): TicketFlight => {
-    const airports = findAirports(text, known)
+    let airports = findAirports(text, known)
+    let guessed = false
+    if (airports.length < 2) {
+      const named = byCity(text)
+      if (named.length === 2) {
+        airports = named
+        guessed = true
+      }
+    }
     const dates = findDates(text, near)
     const times = findTimes(text)
     const day = dates[0]?.date ?? ''
@@ -158,16 +186,21 @@ export async function parseTicket(lines: string[], names: { a: string; b: string
       seat: seat ? seat[1].toUpperCase() : '',
       confirmation,
       who,
+      ...(guessed ? { guessed } : {}),
     }
   }
 
-  if (!marks.length) {
-    const only = build(all)
-    return only.from && only.to ? [only] : []
+  const read = (): TicketFlight[] => {
+    if (!marks.length) {
+      const only = build(all)
+      return only.from && only.to ? [only] : []
+    }
+    return byMark()
   }
-  marks.sort((x, y) => x.line - y.line)
-  return marks
-    .map((mark, i) => {
+  const byMark = (): TicketFlight[] => {
+    marks.sort((x, y) => x.line - y.line)
+    return marks
+      .map((mark, i) => {
       const start = Math.max(i ? marks[i - 1].line + 1 : 0, mark.line - 2)
       const end = Math.min(lines.length, marks[i + 1] ? Math.max(mark.line + 1, marks[i + 1].line - 1) : mark.line + 12)
       let found = build(lines.slice(start, Math.max(end, mark.line + 1)).join('\n'), mark)
@@ -178,7 +211,15 @@ export async function parseTicket(lines: string[], names: { a: string; b: string
       }
       return found
     })
-    .filter((f) => f.from || f.to || f.depart)
+      .filter((f) => f.from || f.to || f.depart)
+  }
+
+  const first = read()
+  if (first.length && first.every((f) => f.from && f.to)) return first
+  // Some airports are missing: bring in the city list and read again.
+  cities = await cityFinder()
+  const second = read()
+  return second.length ? second : first
 }
 
 /** Pulls the text out of a PDF, one string per printed line. */

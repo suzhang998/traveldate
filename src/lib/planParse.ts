@@ -1,5 +1,6 @@
 import type { CityStop, Flight, Mode, Moment, SpotKind, Stay, Transport } from './types'
-import { cityIndex, fold, searchCitiesOnline, type CityHit } from './places'
+import { cityFinder, fold, NOT_CITIES, searchCitiesOnline, type CityHit } from './places'
+import { mainAirport } from './airportSearch'
 import { findDates, findTimes, parseTicket, readPdfLines, type TicketFlight } from './ticket'
 import { findAirport, haversineKm, loadAirports } from './geo'
 import { addDays, daysBetween, fmtShort, nowIso, todayStr, uid } from './util'
@@ -78,13 +79,6 @@ const ICON_KINDS: [string, SpotKind][] = [
   ['🎄🎅🏰📸🏙🎡🎢', 'sight'],
 ]
 const STAY_ICONS = '🏠🏨🏡🛏🛌🏩'
-/** Cities with several airports, where the nearest one to the centre is not the usual one. */
-const MAIN_AIRPORT: Record<string, string> = {
-  toronto: 'YYZ', montreal: 'YUL', london: 'LHR', paris: 'CDG', 'new york': 'JFK', 'new york city': 'JFK', tokyo: 'HND', osaka: 'KIX', milan: 'MXP', rome: 'FCO',
-  chicago: 'ORD', washington: 'IAD', 'sao paulo': 'GRU', 'buenos aires': 'EZE', seoul: 'ICN', shanghai: 'PVG', beijing: 'PEK', bangkok: 'BKK', istanbul: 'IST',
-  moscow: 'SVO', berlin: 'BER', stockholm: 'ARN', houston: 'IAH', dallas: 'DFW', 'los angeles': 'LAX', 'san francisco': 'SFO', miami: 'MIA', 'kuala lumpur': 'KUL',
-  jakarta: 'CGK', taipei: 'TPE', dubai: 'DXB', melbourne: 'MEL', belfast: 'BFS', glasgow: 'GLA', 'rio de janeiro': 'GIG', reykjavik: 'KEF', oslo: 'OSL', warsaw: 'WAW',
-}
 const FLIGHT_RE = /\b(flight|fly|flying|airport|boarding)\b/i
 const MODES: [RegExp, Mode][] = [
   [/\b(shinkansen|bullet train|train|rail|railway|tgv|eurostar|express)\b/i, 'train'],
@@ -93,9 +87,6 @@ const MODES: [RegExp, Mode][] = [
   [/\b(drive|driving|rental car|hire car|car hire|road trip|taxi|transfer by car)\b/i, 'car'],
   [/\b(metro|subway|tram|underground)\b/i, 'metro'],
 ]
-// Words that are also city names but, in an itinerary heading, almost never mean the city.
-const NOT_CITIES = new Set(['march', 'may', 'sun', 'mon', 'day', 'bar', 'of', 'same', 'deal', 'hotel', 'bath', 'reading', 'mobile', 'male', 'sale', 'man', 'best', 'early', 'free', 'home', 'union', 'university', 'central', 'victoria', 'santa', 'san', 'bus', 'york'])
-
 function kindOf(name: string, note: string): SpotKind {
   const byName = guessKind(name)
   return byName !== 'sight' || /^(?:then|and)\b/i.test(note) ? byName : guessKind(note)
@@ -157,7 +148,7 @@ function titleFromName(name: string): string {
 
 export async function parsePlan(lines: string[], names: { a: string; b: string }, fileName = ''): Promise<DraftPlan> {
   const today = todayStr()
-  const { byName, toHit, maxWords } = await cityIndex()
+  const { find: citiesIn, byName, toHit } = await cityFinder()
   const all = lines.join('\n')
 
   // Which year a date without one means: the file name if it says, otherwise the most recent time
@@ -169,29 +160,6 @@ export async function parsePlan(lines: string[], names: { a: string; b: string }
   const firstRead = everyDate(hintFromName(fileName) || addDays(today, -120))[0] ?? ''
   const allDates = firstRead ? everyDate(firstRead).sort() : []
   const firstDate = allDates[0] ?? ''
-
-  /** City names in a piece of text, in reading order. Capitalised words only, longest name first. */
-  const citiesIn = (text: string, near: CityHit | null): CityHit[] => {
-    const words = [...text.matchAll(/[\p{L}'’.-]+/gu)].map((m) => m[0])
-    const out: CityHit[] = []
-    for (let i = 0; i < words.length; i++) {
-      for (let n = Math.min(maxWords, words.length - i); n >= 1; n--) {
-        const phrase = words.slice(i, i + n).join(' ')
-        if (!/^\p{Lu}/u.test(phrase)) continue
-        const key = fold(phrase.replace(/[.’']/g, ''))
-        if (n === 1 && NOT_CITIES.has(key)) continue
-        const rows = byName.get(key)
-        if (!rows) continue
-        // Several cities share a name: stay close to where the trip already is.
-        const pick = near ? [...rows].sort((a, b) => haversineKm([a.lng, a.lat], [near.lng, near.lat]) - haversineKm([b.lng, b.lat], [near.lng, near.lat]))[0] : rows[0]
-        const far = near && haversineKm([pick.lng, pick.lat], [near.lng, near.lat]) > 4500 && rows.length > 1
-        out.push(toHit(far ? rows[0] : pick))
-        i += n - 1
-        break
-      }
-    }
-    return out
-  }
 
   // 1. Label every line: a day heading, a journey between two cities, a possible city heading, or content.
   const pieces = lines.map(piece).filter((p) => p.raw)
@@ -460,20 +428,7 @@ export async function parsePlan(lines: string[], names: { a: string; b: string }
   //    way into the city they arrive at.
   const guessedAirports: string[] = []
   const airports = journeys.some((j) => j.mode === 'flight') ? await loadAirports() : null
-  const airportFor = (city: CityHit): string => {
-    const main = MAIN_AIRPORT[fold(city.name)]
-    if (main && airports!.has(main)) return main
-    let best = ''
-    let bestKm = 70
-    for (const a of airports!.values()) {
-      const km = haversineKm([a.lng, a.lat], [city.lng, city.lat])
-      if (km < bestKm) {
-        best = a.code
-        bestKm = km
-      }
-    }
-    return best
-  }
+  const airportFor = (city: CityHit): string => mainAirport(airports!, city)?.code ?? ''
   for (const j of journeys) {
     const date = j.date || start
     const depart = j.times[0] ? `${date}T${j.times[0]}` : ''

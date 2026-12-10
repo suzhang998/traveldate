@@ -78,6 +78,8 @@ export interface Airport {
   name: string
   lat: number
   lng: number
+  large: boolean // a major airport, as opposed to a regional one
+  country: string // two-letter country code
 }
 
 let airportIndex: Promise<Map<string, Airport>> | null = null
@@ -87,8 +89,8 @@ export function loadAirports(): Promise<Map<string, Airport>> {
   airportIndex ??= import('./airports.json').then((mod) => {
     const map = new Map<string, Airport>()
     for (const row of mod.default as string[]) {
-      const [c, name, lat, lng] = row.split('|')
-      map.set(c, { code: c, name, lat: Number(lat), lng: Number(lng) })
+      const [c, name, lat, lng, size, country] = row.split('|')
+      map.set(c, { code: c, name, lat: Number(lat), lng: Number(lng), large: size === 'L', country: country ?? '' })
     }
     return map
   })

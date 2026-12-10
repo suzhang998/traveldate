@@ -91,7 +91,10 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
 - **Trips, past and planned.** A trip whose start date is in the future is
   "coming up": it gets a countdown on the dashboard, a striped country and a
   yellow pin on the map, and is left out of every counter until it starts.
-- **Flights.** Add them on a trip's page with the three-letter airport codes.
+- **Flights.** Add them on a trip's page. Each airport is found by typing a
+  city ("Toronto"), an airport name ("Heathrow") or a three-letter code; a
+  city's main airport is listed first. The search uses the built-in airport
+  and city lists, so it works offline.
   About 3,700 airports are built in, which is how distances are worked out
   (straight-line, airport to airport). Times are local and typed by you;
   nothing is looked up from the airline.
@@ -99,10 +102,25 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   shows up for the other within a second or two, without reloading; a tab that
   was in the background catches up when you return to it. If two people save
   the same trip at the same moment, the later save wins for that trip.
-- **Street maps.** "Street map" on a city's places map swaps the sketch for a
-  real, zoomable map with the same numbered pins; a pin opens the place's name,
-  note and a link to Google Maps. If the map service can't be reached it falls
-  back to the sketch.
+- **Street maps.** A city's places map opens as a real, zoomable street map
+  with numbered pins; a pin opens the place's name, note and a link to Google
+  Maps. "Sketch map" switches to the drawn version, which also takes over if
+  the map service can't be reached.
+- **Pins without typing.** Places that have no position yet (typed by name,
+  or read from a PDF) are looked up on OpenStreetMap when you open the trip,
+  about one a second, and their pins are saved. A place it can't find keeps
+  "Not on the map yet"; use "Find on map" in its form. A generic name such as
+  "Art Museum" can land on the wrong building, so check the pins once.
+- **Backgrounds from the words.** A trip or celebration with no cover photo
+  gets a drawn background chosen from its title and story: Christmas, New
+  Year, snow, sea and sun, mountains, romance, birthday, food, music, city,
+  autumn, spring or road trip, with a plain journey or celebration scene when
+  no word matches. The trip form previews it as you type. The first matching
+  word wins, title before story; the word lists are in `src/lib/themes.ts`.
+  A cover photo replaces the drawing.
+- **A picture for each stay.** A stay shows your own photo if you pick one in
+  its form; otherwise a picture found by the hotel's name. A rental or a
+  street address has no picture to find, so add your own.
 - **Connections.** Settings ends with a Connections panel: database, live
   sync, storage used, and a "Check now" that tests each outside service from
   your device.
@@ -110,8 +128,14 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   Trips page) reads a day-by-day itinerary and adds it as a trip straight
   away: its cities, dates, hotels, trains and buses, places and flights. A
   summary shows what was found, and everything can be corrected on the trip's
-  page. It works best when each day has a heading ("Day 3 - Kyoto", or a date
-  followed by the city) with the details on the lines below. It is pattern
+  page. Two layouts are understood: the city in each day's heading ("Day 3 -
+  Kyoto", or a date followed by the city), or a heading per city ("Quebec")
+  with dated days under it ("DEC 23 Wednesday"). Lines such as "Train on Dec
+  27: Quebec to Montreal (10:00 am to 1:30 pm)" become the journeys between
+  cities; a flight written with city names instead of airport codes gets the
+  city's main airport, listed in the summary for you to check. Emoji at the
+  start of a line help it tell a restaurant from a museum, and a time or
+  "DINNER · BOOKED" under a place is added to that place's note. It is pattern
   matching, not understanding: a "day trip to X" stays in the city you slept
   in, a town it can't find is named in the summary for you to add by hand,
   and scanned PDFs (pictures of text) can't be read. A plan with no year
@@ -158,7 +182,9 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   standard layout, so this is pattern matching: always check the result. It
   cannot read scanned tickets or photos, and it knows about 110 airlines by
   their two-letter code (others are picked up when the word "flight" is next
-  to the number). The rules live in `src/lib/ticket.ts`.
+  to the number). A ticket that prints city names but no airport codes gets
+  each city's main airport, and the form says so. The rules live in
+  `src/lib/ticket.ts`.
 - **Dates to remember.** Add birthdays, anniversaries and other dates from the
   dashboard. Each is counted down to every year; your anniversary comes from
   "Together since" in Settings.
@@ -225,6 +251,8 @@ src/
     chatImport.ts       pasted text and Instagram export parsing
     mediaFile.ts        photo resizing, EXIF dates, video posters
     geo.ts              country shapes, distances, place search
+    airportSearch.ts    finding airports by city, name or code
+    themes.ts           backgrounds drawn from a trip's title and story
   components/
     WorldMap.tsx        the globe and flat map
     trip.tsx            boarding passes, journey card, stays, places and their forms

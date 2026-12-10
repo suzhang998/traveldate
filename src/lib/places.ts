@@ -1,4 +1,4 @@
-import { countryAt, searchPlaces } from './geo'
+import { countryAt, haversineKm, searchPlaces } from './geo'
 
 /** A city from the built-in list (about 7,900 cities of 50,000 people or more), or from the online search. */
 export interface CityHit {
@@ -66,4 +66,37 @@ export async function cityIndex(): Promise<{ byName: Map<string, Row[]>; toHit: 
     maxWords = Math.max(maxWords, r.key.split(' ').length)
   }
   return { byName, toHit, maxWords: Math.min(maxWords, 4) }
+}
+
+// Words that are also city names but, in an itinerary or ticket, almost never mean the city.
+export const NOT_CITIES = new Set(['march', 'may', 'sun', 'mon', 'day', 'bar', 'of', 'same', 'deal', 'hotel', 'bath', 'reading', 'mobile', 'male', 'sale', 'man', 'best', 'early', 'free', 'home', 'union', 'university', 'central', 'victoria', 'santa', 'san', 'bus', 'york', 'date', 'time', 'gate', 'seat', 'class', 'economy', 'terminal', 'boarding', 'flight', 'passenger', 'ticket', 'air', 'airlines', 'airways', 'international', 'airport'])
+
+export type CityFinder = (text: string, near: CityHit | null) => CityHit[]
+
+/** Returns a function that spots city names in a piece of text, in reading order. Capitalised words only, longest name first. */
+export async function cityFinder(): Promise<{ find: CityFinder; byName: Map<string, Row[]>; toHit: (row: Row) => CityHit }> {
+  const { byName, toHit, maxWords } = await cityIndex()
+  const near2 = (rows: Row[], near: CityHit) => [...rows].sort((a, b) => haversineKm([a.lng, a.lat], [near.lng, near.lat]) - haversineKm([b.lng, b.lat], [near.lng, near.lat]))[0]
+  const find: CityFinder = (text, near) => {
+    const words = [...text.matchAll(/[\p{L}'’.-]+/gu)].map((m) => m[0])
+    const out: CityHit[] = []
+    for (let i = 0; i < words.length; i++) {
+      for (let n = Math.min(maxWords, words.length - i); n >= 1; n--) {
+        const phrase = words.slice(i, i + n).join(' ')
+        if (!/^\p{Lu}/u.test(phrase)) continue
+        const key = fold(phrase.replace(/[.’']/g, ''))
+        if (n === 1 && NOT_CITIES.has(key)) continue
+        const rows = byName.get(key)
+        if (!rows) continue
+        // Several cities share a name: stay close to where the trip already is.
+        const pick = near ? near2(rows, near) : rows[0]
+        const far = near && haversineKm([pick.lng, pick.lat], [near.lng, near.lat]) > 4500 && rows.length > 1
+        out.push(toHit(far ? rows[0] : pick))
+        i += n - 1
+        break
+      }
+    }
+    return out
+  }
+  return { find, byName, toHit }
 }

@@ -181,7 +181,8 @@ export function PlacesMap({ city, hot, onHot }: { city: CityStop; hot: string | 
   const pins = useMemo(() => city.spots.map((s, i) => ({ s, n: i + 1 })).filter((x) => x.s.lat != null && x.s.lng != null), [city.spots])
   const progress = useLoop(1400 + pins.length * 500, 3200, nonce)
   const points = useMemo<[number, number][]>(() => [[city.lng, city.lat], ...pins.map((p): [number, number] => [p.s.lng!, p.s.lat!])], [city.lng, city.lat, pins])
-  const [street, setStreet] = useState(false)
+  // The street map is the default; the sketch is one press away, and takes over if the map service is out of reach.
+  const [street, setStreet] = useState(import.meta.env.MODE !== 'singlefile')
   const [note, setNote] = useState('')
   const centre = useMemo<[number, number]>(() => [city.lng, city.lat], [city.lng, city.lat])
   const streetPins = useMemo(
@@ -440,7 +441,7 @@ export function CityCard({ moment, city, index, focused }: { moment: Moment; cit
         ) : (
           <div className="stay-list">
             {stays.map((st) => (
-              <StayCard key={st.id} stay={st} onEdit={() => setStayForm(st)} />
+              <StayCard key={st.id} stay={st} onEdit={() => setStayForm(st)} own={(st.photo_id && media.find((x) => x.id === st.photo_id)) || null} onOpen={setOpenPic} />
             ))}
           </div>
         )}
@@ -502,8 +503,73 @@ export function CityCard({ moment, city, index, focused }: { moment: Moment; cit
   )
 }
 
+const MISS = 'spotmiss:v1:'
+const missed = (id: string) => {
+  try {
+    return window.localStorage.getItem(MISS + id) === '1'
+  } catch {
+    return false
+  }
+}
+const pause = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
+
+/**
+ * Places that came without a position (typed by name, or read from a PDF) are looked up on
+ * OpenStreetMap one at a time, about one a second as its usage policy asks, and their pins saved
+ * to the trip. A place that can't be found is remembered in this browser so it is not asked again;
+ * "Find on map" in the place's form still works for those.
+ */
+function useAutoLocate(moment: Moment): { left: number; total: number } {
+  const { saveMoment } = useStore()
+  const latest = useRef(moment)
+  latest.current = moment
+  const [progress, setProgress] = useState({ left: 0, total: 0 })
+  const waiting = moment.cities.flatMap((c) => c.spots.filter((s) => s.lat == null && !missed(s.id)).map((s) => s.id)).join(',')
+
+  useEffect(() => {
+    if (!waiting || import.meta.env.MODE === 'singlefile') return
+    let live = true
+    const jobs = latest.current.cities.flatMap((c) => c.spots.filter((s) => s.lat == null && !missed(s.id)).map((s) => ({ city: c, spot: s })))
+    setProgress({ left: jobs.length, total: jobs.length })
+    ;(async () => {
+      const found = new Map<string, [number, number]>()
+      const flush = async () => {
+        if (!found.size) return
+        const now = latest.current
+        await saveMoment({ ...now, cities: now.cities.map((c) => ({ ...c, spots: c.spots.map((s) => (found.has(s.id) && s.lat == null ? { ...s, lng: found.get(s.id)![0], lat: found.get(s.id)![1] } : s)) })) }).catch(() => {})
+        found.clear()
+      }
+      for (let i = 0; i < jobs.length && live; i++) {
+        const { city, spot } = jobs[i]
+        try {
+          const hit = (await searchSpots(spot.name, city))[0]
+          if (hit) found.set(spot.id, [hit.lng, hit.lat])
+          else window.localStorage.setItem(MISS + spot.id, '1')
+        } catch {
+          break // the search can't be reached (offline, or blocked): try again on a later visit
+        }
+        if (!live) break
+        setProgress({ left: jobs.length - i - 1, total: jobs.length })
+        // Save as each city is finished, so pins appear city by city.
+        if (i === jobs.length - 1 || jobs[i + 1].city.id !== city.id) await flush()
+        await pause(1200)
+      }
+      await flush()
+      if (live) setProgress({ left: 0, total: 0 })
+    })()
+    return () => {
+      live = false
+    }
+    // Runs once per trip page; `waiting` shrinks as pins are saved, which must not restart it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moment.id])
+
+  return progress
+}
+
 export function CityPlanner({ moment, focusCity }: { moment: Moment; focusCity?: string }) {
   const [adding, setAdding] = useState(false)
+  const locating = useAutoLocate(moment)
   const upcoming = moment.start_date > todayStr()
   return (
     <section className="plan planner">
@@ -519,6 +585,11 @@ export function CityPlanner({ moment, focusCity }: { moment: Moment; focusCity?:
           <Icon name="plus" size={16} /> Add a city
         </button>
       </div>
+      {locating.left > 0 && (
+        <p className="locating" role="status">
+          Finding your places on the map: {locating.total - locating.left} of {locating.total} checked. Pins appear as each city is done.
+        </p>
+      )}
       <div className="city-list">
         {moment.cities.map((c, i) => (
           <CityCard key={c.id} moment={moment} city={c} index={i} focused={focusCity === c.id} />
