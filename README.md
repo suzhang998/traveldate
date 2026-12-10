@@ -1,1 +1,253 @@
-# traveldate
+# Saura & Sabrina
+
+A private, colorful travel dashboard for two: a map of everywhere you have
+been, countdowns to the trips coming up, flights, hotels and places for every
+trip, your photos and videos, the first messages you sent each other, and a
+year in review you can play as story cards or as a short film.
+
+- **Front end:** React + TypeScript + Vite (a static site, hostable anywhere)
+- **Back end:** Supabase (sign-in, database, private file storage)
+- **Maps:** D3 with Natural Earth country shapes, bundled; street maps by MapLibre with OpenFreeMap tiles (free, no key)
+- **Free services it calls from the browser:** Open-Meteo (weather, city search), OpenStreetMap Nominatim (place search), Wikipedia and Wikimedia Commons (place pictures), OpenFreeMap (street maps)
+- **Going live:** `DEPLOY.md` walks through database, hosting, sync and what each free plan allows
+
+## Try it first (demo mode)
+
+```bash
+npm install
+npm run dev
+```
+
+Open the address it prints. With no Supabase settings the site runs on sample
+content, with no sign-in, and forgets changes on reload. That is the quickest
+way to click through everything.
+
+## Make it yours
+
+### 1. Create the Supabase project
+
+1. Create a project at supabase.com (the Free plan is enough to start).
+2. Open **SQL Editor**, paste the contents of `supabase/schema.sql`,
+   **change the two example emails near the top to your real ones**, and run it.
+   This creates the tables, a private `media` bucket, and rules that only let
+   those two emails read or write anything.
+3. Open **Authentication → Users** and add two users with those same emails
+   and a password each (tick auto-confirm so no email is needed).
+4. In the Authentication sign-in settings, turn **off** "Allow new users to
+   sign up". Nobody else can create an account after that.
+5. From the project's API settings copy the **Project URL** and the
+   **publishable key** (`sb_publishable_…`; on older projects it is called the
+   anon key). Both are safe to ship in a web page. Never put the secret /
+   service-role key in this project.
+
+### 2. Run it locally against Supabase
+
+```bash
+cp .env.example .env.local   # then fill in the two values
+npm run dev
+```
+
+You should get the sign-in page. Sign in, open **Settings** (the gear), and set
+your names, the date you got together and your home base.
+
+### 3. Put it on your domain (Vercel)
+
+1. Push this folder to a **private** GitHub repository.
+2. In Vercel choose **Add New → Project**, import the repository. It detects
+   Vite on its own (build command `npm run build`, output `dist`).
+3. Add the environment variables from `.env.example`
+   (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`) and deploy.
+4. In the Vercel project open **Settings → Domains**, add your domain, and
+   create the DNS record it shows you at your registrar.
+
+Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
+`dist`, set the same two variables.
+
+## How privacy works
+
+- The page itself is public in the sense that anyone with the address sees the
+  **sign-in form**. Nothing else is in the page: no photos, no messages.
+- All data and files sit in Supabase behind row-level security. A request only
+  succeeds if it comes from a signed-in user whose email is in the `members`
+  table. Sign-ups are off, so there are only your two accounts.
+- Photos and videos are in a **private** bucket. The site asks for short-lived
+  signed links (one day) each time it loads.
+- `robots.txt` and a `noindex` header ask search engines to stay away.
+
+## Things worth knowing
+
+- **Storage limits.** On Supabase's Free plan you get 1 GB of file storage and
+  at most 50 MB per file, and a free project pauses after a week without use
+  (you can resume it from the dashboard). To stretch the space, photos are
+  resized in the browser to 2000 px on the long side before upload, with a
+  640 px thumbnail; change `MAX_SIDE` in `src/lib/mediaFile.ts` if you want
+  bigger. Videos are uploaded as they are, so trim or compress long clips. If
+  you move to a paid plan, raise `VITE_MAX_UPLOAD_MB`.
+- **Trips, past and planned.** A trip whose start date is in the future is
+  "coming up": it gets a countdown on the dashboard, a striped country and a
+  yellow pin on the map, and is left out of every counter until it starts.
+- **Flights.** Add them on a trip's page with the three-letter airport codes.
+  About 3,700 airports are built in, which is how distances are worked out
+  (straight-line, airport to airport). Times are local and typed by you;
+  nothing is looked up from the airline.
+- **Live sync.** With Supabase connected, what one of you adds or changes
+  shows up for the other within a second or two, without reloading; a tab that
+  was in the background catches up when you return to it. If two people save
+  the same trip at the same moment, the later save wins for that trip.
+- **Street maps.** "Street map" on a city's places map swaps the sketch for a
+  real, zoomable map with the same numbered pins; a pin opens the place's name,
+  note and a link to Google Maps. If the map service can't be reached it falls
+  back to the sketch.
+- **Connections.** Settings ends with a Connections panel: database, live
+  sync, storage used, and a "Check now" that tests each outside service from
+  your device.
+- **A trip from a plan PDF.** "From a plan PDF" (on the dashboard and the
+  Trips page) reads a day-by-day itinerary and adds it as a trip straight
+  away: its cities, dates, hotels, trains and buses, places and flights. A
+  summary shows what was found, and everything can be corrected on the trip's
+  page. It works best when each day has a heading ("Day 3 - Kyoto", or a date
+  followed by the city) with the details on the lines below. It is pattern
+  matching, not understanding: a "day trip to X" stays in the city you slept
+  in, a town it can't find is named in the summary for you to add by hand,
+  and scanned PDFs (pictures of text) can't be read. A plan with no year
+  printed is read as the most recent time those dates came round. Places in a
+  trip that has already ended are marked as visited. The file is read in your
+  browser and is not uploaded. The rules live in `src/lib/planParse.ts`.
+- **Trips by country.** The Trips page has one card per country: a map of
+  the country with a round inset for each city (a photo taken there, when one
+  exists). Picking a city opens its card: every visit, how you got there, the
+  places on the list and the weather. A trip appears under each country it
+  has a city in.
+- **The city planner.** Every trip is split into cities, each with its dates,
+  a description, the journeys that bring you there (train, bus, car, ferry,
+  metro, domestic flight) and the places to visit with a line about each. Two
+  animated mini maps sit beside them: the journey into the city, and the
+  places as numbered pins with distance rings from the centre. Trips saved
+  before cities existed open as a single city holding their old places.
+- **More picture sources.** A place with no Wikipedia picture is looked up on
+  Wikimedia Commons, and on Pexels if you set `VITE_PEXELS_KEY`.
+- **A picture for each place.** Every place in a city shows a small picture.
+  Edit the place to pick one of your own trip photos or add a new one. With
+  no photo of your own, the site looks the place up on Wikipedia and shows
+  the article's picture, marked "Wikipedia" and linked to the article (where
+  the photo's author and licence are listed). It only uses a result whose
+  title matches the place's name, and you can switch this off per place.
+- **Putting places on the mini map.** "Find on map" in the place form looks
+  the name up near the city through OpenStreetMap's Nominatim search (free,
+  no key, meant for occasional lookups). A place without a pin still shows
+  in the list.
+- **Weather.** Each city shows daily weather for its dates from Open-Meteo
+  (free, no key): the forecast when the dates are within 16 days, the weather
+  that actually happened for past trips, and the same dates last year as a
+  guide when the trip is further away. Temperatures are in Celsius.
+- **Photos per city.** A photo belongs to a city when its date falls inside
+  that city's dates, so city insets fill in by themselves as you upload.
+- **Who is flying.** Each flight belongs to one of you or to both. The map's
+  "Play our journeys" button and the "How we got there" card on each trip
+  animate those flights: who flew in from where, and where you met. Only the
+  flights on the way there are played (those leaving in the first half of the
+  trip); return flights are left out.
+- **Flights from a ticket PDF.** "From a ticket PDF" reads an e-ticket or
+  itinerary in the browser (nothing is uploaded) and fills in the flight
+  number, airports, date, times, seat and booking reference. Tickets have no
+  standard layout, so this is pattern matching: always check the result. It
+  cannot read scanned tickets or photos, and it knows about 110 airlines by
+  their two-letter code (others are picked up when the word "flight" is next
+  to the number). The rules live in `src/lib/ticket.ts`.
+- **Dates to remember.** Add birthdays, anniversaries and other dates from the
+  dashboard. Each is counted down to every year; your anniversary comes from
+  "Together since" in Settings.
+- **Countries by region.** Visited countries are grouped into North America,
+  South America, Europe, Africa, Middle East, Asia and Oceania. Central
+  America and the Caribbean count as North America, Turkey as Middle East.
+  Change the lists in `src/lib/regions.ts`.
+- **Photo cards.** A photo's description is shown over the bottom of its card;
+  open the photo to write or change it. The trip's cover photo (set from the
+  photo viewer) is the picture behind the trip's title.
+- **Hotels and places.** Stays are listed under the city they are in (matched by city name, or by check-in date) and count toward hotel nights and cities. Places
+  are a wish list before the trip and a "visited" list after it: tick them off.
+  Every city on a past trip counts toward the city counter.
+- **What the counters count.** Countries and cities come from where your past
+  trips and stays were; flights, kilometres, nights and places come from what
+  you logged on them. Separate flights each count; a flight you take together
+  counts once.
+- **Colors.** Each kind of thing keeps one color everywhere: flights blue,
+  stays violet, places green, photos pink, upcoming yellow, countries orange.
+  Change them in the `:root` block of `src/styles.css` and in
+  `src/lib/colors.ts`.
+- **Upgrading from an earlier version.** Run `supabase/schema.sql` again; it
+  adds any missing columns (flights, stays, cities, special dates) and keeps
+  your data. Flights saved before "who is flying" existed count as both of you.
+- **Photo dates.** The amber date stamp comes from the photo's own capture
+  date (EXIF). If a photo has none, the file's date is used; you can correct
+  it in the photo viewer.
+- **HEIC photos** from iPhones only open in Safari. In other browsers export
+  them as JPEG first.
+- **Adding a place.** Either click the spot on the map, or search for it
+  (search uses Open-Meteo's free geocoder; no key).
+- **How we met.** Paste a conversation with one message per line
+  (`Saura: hey`), or import `message_1.json` from an Instagram / Messenger data
+  export. For dating apps and iMessage, add screenshots to the chapter.
+- **Year in review.** Nothing to maintain: both the story cards and the film
+  are built from the moments, photos and videos of that year. Set a home base
+  in Settings to get there-and-back distances.
+
+## Where things are
+
+```
+src/
+  lib/
+    types.ts            data shapes and the Backend interface
+    supabaseBackend.ts  everything that talks to Supabase
+    demoBackend.ts      in-memory stand-in used when no keys are set
+    demoData.ts         the sample content
+    store.tsx           app state and actions
+    stats.ts            dashboard counters and year-in-review numbers
+    colors.ts           which color belongs to what
+    regions.ts          which country is in which part of the world
+    dates.ts            birthday and anniversary countdowns
+    journeys.ts         who flew from where, for the map animations
+    cities.ts           cities, local transport, grouping trips by country
+    detail.ts           finer country shapes for the close-up maps
+    weather.ts          forecast and past weather from Open-Meteo
+    placePics.ts        pictures of places from Wikipedia
+    services.ts         the outside services, optional keys, and the connection check
+    ticket.ts           reading flight details out of a ticket PDF
+    planParse.ts        reading a day-by-day itinerary PDF into a trip
+    places.ts           the built-in city list used to recognise cities in a PDF
+    cities-list.json    about 7,900 cities of 50,000 people or more
+    airports.json       airport codes and coordinates for flight distances
+    chatImport.ts       pasted text and Instagram export parsing
+    mediaFile.ts        photo resizing, EXIF dates, video posters
+    geo.ts              country shapes, distances, place search
+  components/
+    WorldMap.tsx        the globe and flat map
+    trip.tsx            boarding passes, journey card, stays, places and their forms
+    dates.tsx           the dates-to-remember widget
+    planner.tsx         city cards, transport, places, weather, their forms
+    StreetMap.tsx       the zoomable street map (loaded on demand)
+    connections.tsx     the Connections panel in Settings
+    PdfTrip.tsx         the "From a plan PDF" button and its summary
+    MiniMap.tsx         the small country and neighbourhood maps
+    players.tsx         story cards and the film
+    Lightbox.tsx, MomentForm.tsx, Uploader.tsx, ui.tsx
+  pages/                Home (the dashboard), MapPage, Moments (trips), HowWeMet, Review, Settings, Login
+  styles.css            all styling and design tokens
+supabase/schema.sql     tables, bucket and access rules
+```
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Local development server |
+| `npm run build` | Type-check and build the site into `dist/` |
+| `npm run preview` | Serve the built site locally |
+| `npm run build:preview` | Build one self-contained demo HTML file into `dist-preview/` |
+
+Fonts: Bricolage Grotesque (SIL Open Font License) and DSEG7 by Keshikan (SIL
+Open Font License). Country shapes: Natural Earth via world-atlas. Airport
+list: the `airports` npm package (MIT), trimmed to large and medium airports.
+City list: the `all-the-cities` npm package (MIT), built from GeoNames (CC BY 4.0),
+trimmed to cities of 50,000 people or more. PDF reading: pdf.js (Apache 2.0). Street maps: MapLibre GL JS (BSD-3-Clause), tiles
+by OpenFreeMap from OpenStreetMap data (ODbL). Weather data by Open-Meteo (CC BY 4.0).
