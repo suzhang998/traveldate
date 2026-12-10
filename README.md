@@ -106,6 +106,11 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   with numbered pins; a pin opens the place's name, note and a link to Google
   Maps. "Sketch map" switches to the drawn version, which also takes over if
   the map service can't be reached.
+- **Places by day.** Each place can belong to a day of the trip. A city's
+  places are then grouped under a date badge for each day, with an "Any day"
+  group for the rest. Plans read from a PDF put each place under the day it
+  was written under; choose or change the day in a place's form. Trips
+  imported by an earlier version are regrouped by themselves.
 - **Pins without typing.** Places that have no position yet (typed by name,
   or read from a PDF) are looked up on OpenStreetMap when you open the trip,
   about one a second, and their pins are saved. A place it can't find keeps
@@ -182,7 +187,13 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   standard layout, so this is pattern matching: always check the result. It
   cannot read scanned tickets or photos, and it knows about 110 airlines by
   their two-letter code (others are picked up when the word "flight" is next
-  to the number). A ticket that prints city names but no airport codes gets
+  to the number). When a ticket lists two passengers, every flight is added
+  once for each of you, with your own e-ticket number; a passenger is matched
+  to one of you when your first name in Settings starts their name (or the
+  other way round), and the other passenger is taken to be the other person.
+  Lines such as "Departure 00:15, December 23, 2026, Vancouver International
+  Airport" are read as one flight's departure, with the airport found by its
+  full name. A ticket that prints city names but no airport codes gets
   each city's main airport, and the form says so. The rules live in
   `src/lib/ticket.ts`.
 - **Dates to remember.** Add birthdays, anniversaries and other dates from the

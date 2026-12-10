@@ -20,6 +20,8 @@ export interface Flight {
   arrive: string
   seat: string
   confirmation: string
+  /** The e-ticket number, when the ticket printed one for this passenger. */
+  ticket?: string
 }
 
 export interface Stay {
@@ -47,6 +49,8 @@ export interface Spot {
   lng: number | null
   photo_id: string | null // one of your own photos, shown beside the place
   web_pic: boolean // with no photo of your own, show one from Wikipedia
+  /** The day of the trip this place belongs to (YYYY-MM-DD), or null for "any day". */
+  day?: string | null
 }
 
 export type Mode = 'train' | 'bus' | 'car' | 'ferry' | 'metro' | 'flight' | 'other'

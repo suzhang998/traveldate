@@ -1,7 +1,7 @@
 import type { Who } from './types'
 import { loadAirports } from './geo'
-import { cityFinder } from './places'
-import { mainAirport } from './airportSearch'
+import { cityFinder, fold } from './places'
+import { airportNamedIn, mainAirport } from './airportSearch'
 import { addDays } from './util'
 
 /**
@@ -25,6 +25,11 @@ export interface TicketFlight {
   who: Who | null
   /** True when the airports were worked out from city names because no airport codes were printed. */
   guessed?: boolean
+  /** The passenger this copy is for and their e-ticket number, when the ticket lists passengers. */
+  passenger?: string
+  ticket?: string
+  /** True when two passengers were found but neither name matched the names in Settings, so who is who is a guess. */
+  whoGuessed?: boolean
 }
 
 /** Two-letter airline codes worth recognising without the word "flight" next to them. */
@@ -116,13 +121,49 @@ function findAirports(text: string, known: Set<string>): string[] {
 }
 
 /** Turns the lines of a ticket into flights. `near` is the trip's start date. */
-export async function parseTicket(lines: string[], names: { a: string; b: string }, near: string): Promise<TicketFlight[]> {
+/** Some tickets print times with a look-alike colon ("00 ∶ 15"); make them ordinary. */
+const tidy = (line: string) => line.replace(/(\d)\s*[∶：﹕]\s*(\d)/g, '$1:$2')
+
+const DEP_RE = /^\s*(?:departure|departs|departing|depart)\b/i
+const ARR_RE = /^\s*(?:arrival|arrives|arriving|arrive)\b/i
+
+/** Passenger names, in the order printed: "SU (First name) ZHANG (Last name)", "SU ZHANG (Adults)", "NAG/SAURADIP MR". */
+function findPassengers(all: string): string[] {
+  const flat = all.replace(/\s+/g, ' ')
+  const out: string[] = []
+  const add = (name: string) => {
+    const clean = name.replace(/\s+/g, ' ').trim().toUpperCase()
+    if (clean.length >= 4 && !out.includes(clean)) out.push(clean)
+  }
+  // The values of a table row can sit between the two halves of a name, so allow a few words in between.
+  for (const m of flat.matchAll(/([\p{Lu}][\p{L}'-]+)\s*\(First(?:\s+[^()]{0,40})?\s*name\)\s*([\p{Lu}][\p{L}'-]+)\s*\(Last\s*name\)/gu)) add(`${m[1]} ${m[2]}`)
+  for (const m of all.matchAll(/^\s*([\p{Lu}][\p{Lu}' -]{2,40}?)\s*\((?:adults?|child(?:ren)?|infants?)\)/gimu)) add(m[1])
+  for (const m of flat.matchAll(/\b([A-Z][A-Z'-]+)\/([A-Z][A-Z' -]+?)\s+(?:MR|MRS|MS|MISS|MSTR)\b/g)) add(`${m[2]} ${m[1]}`)
+  return out
+}
+
+/** Which of the two of you a passenger name is: a first name in Settings that starts, or is started by, one of the name's words. */
+function whoIs(passenger: string, names: { a: string; b: string }): Who | null {
+  const words = fold(passenger).split(/[^a-z]+/).filter((w) => w.length >= 3)
+  const hit = (name: string) => {
+    const n = fold(name)
+    return n.length >= 3 && words.some((w) => w.startsWith(n) || n.startsWith(w))
+  }
+  const a = hit(names.a)
+  const b = hit(names.b)
+  return a && !b ? 'a' : b && !a ? 'b' : null
+}
+
+export async function parseTicket(rawLines: string[], names: { a: string; b: string }, near: string): Promise<TicketFlight[]> {
+  const lines = rawLines.map(tidy)
   const airportMap = await loadAirports()
   const known = new Set(airportMap.keys())
   const all = lines.join('\n')
 
   const ref = all.match(/(?:booking\s*(?:ref(?:erence)?|code|number|no\.?)|confirmation(?:\s*(?:code|number|no\.?))?|record\s*locator|reservation\s*(?:code|number|no\.?)|airline\s*ref(?:erence)?|\bPNR\b|locator)\s*[:#-]?\s*([A-Z0-9]{5,8})\b/i)
-  const confirmation = ref && /[A-Z]/.test(ref[1]) && ref[1] === ref[1].toUpperCase() ? ref[1] : ''
+  // The airline's own reference often sits right after the e-ticket number in a passenger table.
+  const afterTicket = all.match(/\b\d{3}[- ]?\d{10}\s+([A-Z0-9]{5,7})\b/)
+  const confirmation = ref && /[A-Z]/.test(ref[1]) && ref[1] === ref[1].toUpperCase() ? ref[1] : afterTicket && /[A-Z]/.test(afterTicket[1]) ? afterTicket[1] : ''
 
   const mentions = (name: string) => name.trim().length >= 3 && new RegExp(`\\b${name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(all)
   const hasA = mentions(names.a)
@@ -204,6 +245,25 @@ export async function parseTicket(lines: string[], names: { a: string; b: string
       const start = Math.max(i ? marks[i - 1].line + 1 : 0, mark.line - 2)
       const end = Math.min(lines.length, marks[i + 1] ? Math.max(mark.line + 1, marks[i + 1].line - 1) : mark.line + 12)
       let found = build(lines.slice(start, Math.max(end, mark.line + 1)).join('\n'), mark)
+      // "Departure 00:15, December 23, 2026, Vancouver International Airport" and its "Arrival" twin
+      // say everything about one flight on two lines, so they are trusted over the surrounding text.
+      const dep = labelled(DEP_RE, mark.line)
+      const arr = labelled(ARR_RE, mark.line)
+      if (dep && arr) {
+        const from = airportOn(dep)
+        const to = airportOn(arr)
+        const d = findDates(dep, near)[0]?.date
+        const t = findTimes(dep)[0]
+        const ad = findDates(arr, near)[0]?.date ?? d
+        const at = findTimes(arr)[0]
+        found = {
+          ...found,
+          ...(from && to && from !== to ? { from, to, guessed: undefined } : {}),
+          ...(d ? { depart: `${d}T${t ?? '09:00'}` } : {}),
+          ...(d && ad && at ? { arrive: `${ad}T${at}` } : {}),
+        }
+        if (found.guessed === undefined) delete found.guessed
+      }
       // A date printed once at the top of the ticket applies to a flight that shows none of its own.
       if (!found.depart) {
         const before = findDates(lines.slice(0, mark.line + 1).join('\n'), near).pop()
@@ -214,12 +274,45 @@ export async function parseTicket(lines: string[], names: { a: string; b: string
       .filter((f) => f.from || f.to || f.depart)
   }
 
+  /** The nearest line with that label around a flight number: just above it first, then below. */
+  const labelled = (re: RegExp, at: number): string | null => {
+    for (const i of [at - 1, at - 2, at - 3, at - 4, at, at + 1, at + 2, at + 3, at + 4, at + 5]) {
+      const text = lines[i]
+      if (text && re.test(text) && (findTimes(text).length || findDates(text, near).length)) return text
+    }
+    return null
+  }
+  /** The airport a line names: a code in brackets, the airport's full name, or failing that its city. */
+  const airportOn = (text: string): string => {
+    const code = findAirports(text, known)[0]
+    if (code && new RegExp(`\\(${code}\\)|\\b${code}\\b(?=\\s*[-,)]|$)`).test(text) && /\(/.test(text)) return code
+    return airportNamedIn(airportMap, text)?.code ?? ''
+  }
+
+  // Each passenger gets their own copy of every flight, with their own e-ticket number.
+  const passengers = findPassengers(all)
+  const tickets = [...all.matchAll(/\b(\d{3})[- ]?(\d{10})\b/g)].map((m) => `${m[1]}-${m[2]}`).filter((t, i, list) => list.indexOf(t) === i)
+  const perPerson = (flights: TicketFlight[]): TicketFlight[] => {
+    if (passengers.length === 1) {
+      const one = whoIs(passengers[0], names)
+      return flights.map((f) => ({ ...f, who: one ?? f.who, passenger: passengers[0], ...(tickets.length === 1 ? { ticket: tickets[0] } : {}) }))
+    }
+    if (passengers.length !== 2) return flights
+    let [x, y] = passengers.map((p) => whoIs(p, names))
+    const guessedWho = !x && !y
+    if (x && !y) y = x === 'a' ? 'b' : 'a'
+    else if (y && !x) x = y === 'a' ? 'b' : 'a'
+    else if (guessedWho || x === y) [x, y] = ['a', 'b']
+    const people = [x!, y!]
+    return flights.flatMap((f) => passengers.map((p, i) => ({ ...f, who: people[i], passenger: p, ...(tickets.length === passengers.length ? { ticket: tickets[i] } : {}), ...(guessedWho ? { whoGuessed: true } : {}) })))
+  }
+
   const first = read()
-  if (first.length && first.every((f) => f.from && f.to)) return first
+  if (first.length && first.every((f) => f.from && f.to)) return perPerson(first)
   // Some airports are missing: bring in the city list and read again.
   cities = await cityFinder()
   const second = read()
-  return second.length ? second : first
+  return perPerson(second.length ? second : first)
 }
 
 /** Pulls the text out of a PDF, one string per printed line. */
@@ -239,7 +332,7 @@ export async function readPdfLines(file: File, maxPages = 6): Promise<string[]> 
     }
     for (const y of [...rows.keys()].sort((a, b) => b - a)) {
       const text = rows.get(y)!.sort((a, b) => a.x - b.x).map((r) => r.s).join(' ').replace(/\s+/g, ' ').trim()
-      if (text) lines.push(text)
+      if (text) lines.push(tidy(text))
     }
   }
   await doc.loadingTask.destroy()

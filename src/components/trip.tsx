@@ -83,6 +83,12 @@ export function BoardingPass({ flight, onEdit }: { flight: Flight; onEdit?: () =
             <dt>Booking</dt>
             <dd>{flight.confirmation || 'Not set'}</dd>
           </div>
+          {flight.ticket && (
+            <div>
+              <dt>E-ticket</dt>
+              <dd className="pass-ticket">{flight.ticket}</dd>
+            </div>
+          )}
         </dl>
         {onEdit && (
           <button type="button" className="chip-btn" onClick={onEdit}>
@@ -189,8 +195,16 @@ function useAirport(code: string) {
   return state
 }
 
-const fmtFound = (t: TicketFlight) =>
-  [t.number, t.from && t.to ? `${t.from} to ${t.to}` : t.from || t.to, t.depart ? `${fmtShort(t.depart)} ${timeOf(t.depart)}` : ''].filter(Boolean).join(', ')
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (c) => c.toUpperCase())
+const fmtFound = (t: TicketFlight, names?: { a: string; b: string }) =>
+  [
+    t.number,
+    t.from && t.to ? `${t.from} to ${t.to}` : t.from || t.to,
+    t.depart ? `${fmtShort(t.depart)} ${timeOf(t.depart)}` : '',
+    t.passenger ? `for ${names && (t.who === 'a' || t.who === 'b') ? `${names[t.who]} (${titleCase(t.passenger)})` : titleCase(t.passenger)}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
 
 export function FlightForm({ moment, flight, onClose, startWithTicket }: { moment: Moment; flight?: Flight; onClose: () => void; startWithTicket?: boolean }) {
   const { saveMoment, say, settings } = useStore()
@@ -205,6 +219,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
   const [arrive, setArrive] = useState(flight?.arrive ?? '')
   const [seat, setSeat] = useState(flight?.seat ?? '')
   const [confirmation, setConfirmation] = useState(flight?.confirmation ?? '')
+  const [ticket, setTicket] = useState(flight?.ticket ?? '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [reading, setReading] = useState(false)
@@ -234,6 +249,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
     setArrive(t.arrive)
     setSeat(t.seat)
     setConfirmation(t.confirmation)
+    setTicket(t.ticket ?? '')
     if (t.who) setWho(t.who)
     const missing = [!t.number && 'flight number', (!t.from || !t.to) && 'airports', !t.depart && 'date', !t.arrive && 'arrival time'].filter(Boolean)
     if (t.guessed && t.from && t.to) return setTicketNote(`Filled in from the ticket. It printed no airport codes, so ${t.from} and ${t.to} were picked from the city names. Check them.`)
@@ -281,7 +297,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
         id: uid(), who: t.who ?? who, airline: t.airline, number: t.number,
         from: t.from, from_city: x?.name ?? '', from_lat: x?.lat ?? null, from_lng: x?.lng ?? null,
         to: t.to, to_city: y?.name ?? '', to_lat: y?.lat ?? null, to_lng: y?.lng ?? null,
-        depart: t.depart || `${moment.start_date}T09:00`, arrive: t.arrive, seat: t.seat, confirmation: t.confirmation,
+        depart: t.depart || `${moment.start_date}T09:00`, arrive: t.arrive, seat: t.seat, confirmation: t.confirmation, ...(t.ticket ? { ticket: t.ticket } : {}),
       })
     }
     if (!made.length) return setError('None of those flights had both airports, so pick one and fill in the rest.')
@@ -309,6 +325,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
       arrive,
       seat: seat.trim(),
       confirmation: confirmation.trim().toUpperCase(),
+      ...(ticket.trim() ? { ticket: ticket.trim() } : {}),
     }
     save([...moment.flights.filter((x) => x.id !== f.id), f], flight ? 'Flight saved' : 'Flight added')
   }
@@ -329,7 +346,13 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
             {ticketNote && <p className="ticket-note" role="status">{ticketNote}</p>}
             {found && (
               <div className="ticket-found" role="status">
-                <p>{plural(found.length, 'flight')} found on this ticket. Pick one to check and edit, or add them all.</p>
+                <p>
+                  {found.some((t) => t.passenger)
+                    ? `${plural(new Set(found.map((t) => t.number + t.depart)).size, 'flight')} for ${plural(new Set(found.map((t) => t.passenger)).size, 'passenger')} on this ticket, so each of you gets your own copy.`
+                    : `${plural(found.length, 'flight')} found on this ticket.`}{' '}
+                  Pick one to check and edit, or add them all.
+                  {found.some((t) => t.whoGuessed) ? ' The passenger names don’t match the names in Settings, so check who is who.' : ''}
+                </p>
                 <ul>
                   {found.map((t, i) => (
                     <li key={i}>
@@ -340,7 +363,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
                           setFound(null)
                         }}
                       >
-                        {fmtFound(t) || 'Flight with missing details'}
+                        {fmtFound(t, { a: settings.name_a, b: settings.name_b }) || 'Flight with missing details'}
                       </button>
                     </li>
                   ))}
@@ -396,6 +419,10 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
             <input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} placeholder="K7XQ2M" maxLength={12} />
           </label>
         </div>
+        <label className="field">
+          <span>E-ticket number (optional)</span>
+          <input value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="014-2340576174" maxLength={20} />
+        </label>
 
         {error && <p className="form-error" role="alert">{error}</p>}
         <footer className="form-foot">

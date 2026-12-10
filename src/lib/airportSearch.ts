@@ -68,3 +68,28 @@ export async function searchAirports(typed: string, limit = 7): Promise<AirportH
 
   return out.slice(0, limit)
 }
+
+const NAME_NOISE = new Set(['international', 'intl', 'airport', 'aeroport', 'aeropuerto', 'flughafen', 'terminal', 'departure', 'arrival', 'departs', 'arrives', 'depart', 'arrive', 'from', 'to', 'at', 'the', 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec'])
+const nameTokens = (text: string) => fold(text).split(/[^a-z0-9]+/).filter((t) => t.length >= 2 && !/^\d+$/.test(t) && !NAME_NOISE.has(t))
+
+/**
+ * The airport a line of text names in full, e.g. "Montréal-Pierre Elliott Trudeau International
+ * Airport" or "Québec City Jean Lesage International Airport". An airport matches when every word
+ * of its own name appears in the text; the longest name wins.
+ */
+export function airportNamedIn(airports: Map<string, Airport>, text: string): Airport | null {
+  const words = new Set(nameTokens(text))
+  if (!words.size) return null
+  let best: Airport | null = null
+  let score = 0
+  for (const a of airports.values()) {
+    const own = nameTokens(a.name)
+    if (!own.length || !own.every((t) => words.has(t))) continue
+    const s = own.length + (a.large ? 0.5 : 0)
+    if (s > score) {
+      best = a
+      score = s
+    }
+  }
+  return best
+}

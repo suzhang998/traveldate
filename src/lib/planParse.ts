@@ -3,7 +3,7 @@ import { cityFinder, fold, NOT_CITIES, searchCitiesOnline, type CityHit } from '
 import { mainAirport } from './airportSearch'
 import { findDates, findTimes, parseTicket, readPdfLines, type TicketFlight } from './ticket'
 import { findAirport, haversineKm, loadAirports } from './geo'
-import { addDays, daysBetween, fmtShort, nowIso, todayStr, uid } from './util'
+import { addDays, daysBetween, nowIso, todayStr, uid } from './util'
 
 /**
  * Turns a day-by-day itinerary PDF into a draft plan.
@@ -28,6 +28,7 @@ export interface DraftSpot {
   name: string
   kind: SpotKind
   note: string
+  day: string // the day it is written under, or '' for a place with no particular day
 }
 
 export interface DraftCity extends CityHit {
@@ -248,7 +249,7 @@ export async function parsePlan(lines: string[], names: { a: string; b: string }
     let last: DraftSpot | null = null
     let lastDated = false
     const stamp = (spot: DraftSpot) => {
-      if (date && allDates.length) spot.note = [fmtShort(date), spot.note].filter(Boolean).join(' · ') // no day stamp when the PDF had no dates
+      if (date && allDates.length) spot.day = date // no day when the PDF had no dates
     }
     for (const raw of fileLines) {
       const p = piece(raw)
@@ -312,7 +313,7 @@ export async function parsePlan(lines: string[], names: { a: string; b: string }
         continue
       }
       const kind = ICON_KINDS.find(([set]) => hasIcon(p, set))?.[1] ?? kindOf(name, note)
-      last = { name: verb && !/\p{Lu}/u.test(name) ? name.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : name, kind, note: note.slice(0, 200) }
+      last = { name: verb && !/\p{Lu}/u.test(name) ? name.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : name, kind, note: note.slice(0, 200), day: '' }
       // A bulleted line under a day happened that day. An unbulleted one is dated only once a
       // time or booking follows it; otherwise it is a "sometime in this city" list.
       lastDated = p.bullet || old
@@ -367,12 +368,12 @@ export async function parsePlan(lines: string[], names: { a: string; b: string }
     // A day trip leaves the bags where they are: it becomes a place to visit, not a new city.
     if (current && DAY_TRIP_RE.test(heading)) {
       const to = heading.replace(/^.*?\b(?:day[\s-]?trip|excursion|side trip)\b(?:\s+(?:to|from \S+ to))?\s*/i, '').replace(/\s*[–—:,;-]\s.*$/, '').trim()
-      if (to.length >= 3 && to.length <= 50 && current.spots.length < SPOT_LIMIT) current.spots.push({ name: to, kind: 'sight', note: allDates.length ? `${fmtShort(day.date)} · Day trip` : 'Day trip' })
+      if (to.length >= 3 && to.length <= 50 && current.spots.length < SPOT_LIMIT) current.spots.push({ name: to, kind: 'sight', note: 'Day trip', day: allDates.length ? day.date : '' })
       current.leave = day.date
       for (const line of day.lines) {
         if (!BULLET_RE.test(line) || current.spots.length >= SPOT_LIMIT) continue
         const text = line.replace(BULLET_RE, '').trim()
-        if (text.length >= 3 && text.length <= 60 && !current.spots.some((s) => fold(s.name) === fold(text))) current.spots.push({ name: text, kind: guessKind(text), note: [allDates.length ? fmtShort(day.date) : '', to ? `On the day trip to ${to}` : ''].filter(Boolean).join(' · ') })
+        if (text.length >= 3 && text.length <= 60 && !current.spots.some((s) => fold(s.name) === fold(text))) current.spots.push({ name: text, kind: guessKind(text), note: to ? `On the day trip to ${to}` : '', day: allDates.length ? day.date : '' })
       }
       continue
     }
@@ -484,7 +485,7 @@ export async function planToMoment(plan: DraftPlan): Promise<Moment> {
     return {
       id: uid(), name: c.name, country: c.country, lat: c.lat, lng: c.lng, arrive: c.arrive, leave: c.leave, note: '',
       transports: rides,
-      spots: c.spots.map((p) => ({ id: uid(), name: p.name, kind: p.kind, done: c.leave < todayStr(), note: p.note, lat: null, lng: null, photo_id: null, web_pic: true })),
+      spots: c.spots.map((p) => ({ id: uid(), name: p.name, kind: p.kind, done: c.leave < todayStr(), note: p.note, lat: null, lng: null, photo_id: null, web_pic: true, day: p.day || null })),
     }
   })
   const stays: Stay[] = plan.cities.filter((c) => c.stay).map((c) => ({ id: uid(), name: c.stay, city: c.name, check_in: c.arrive, check_out: c.leave, confirmation: '', note: c.stayNote }))

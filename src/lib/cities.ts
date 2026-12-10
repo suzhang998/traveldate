@@ -20,13 +20,24 @@ export const modeOf = (m: Mode) => MODES.find((x) => x.value === m) ?? MODES[MOD
  */
 export function normalizeMoment(m: Moment): Moment {
   const flights = (m.flights ?? []).map((f) => ({ ...f, who: f.who ?? 'both' }))
-  const fill = (s: Spot): Spot => ({ ...s, note: s.note ?? '', lat: s.lat ?? null, lng: s.lng ?? null, photo_id: s.photo_id ?? null, web_pic: s.web_pic ?? true })
+  const fill = (s: Spot): Spot => ({ ...s, note: s.note ?? '', lat: s.lat ?? null, lng: s.lng ?? null, photo_id: s.photo_id ?? null, web_pic: s.web_pic ?? true, day: s.day ?? null })
+  // Places read from a PDF by an earlier version carry their day at the start of the note
+  // ("Wed 23 Dec · 19:30 · Dinner, booked"). Move it into the place's own day.
+  const dated = (s: Spot, c: CityStop): Spot => {
+    if (s.day) return s
+    const m = s.note.match(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: · |$)/)
+    if (!m || !c.arrive) return s
+    const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(m[2]) + 1
+    const tail = `-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}`
+    const day = [c.arrive.slice(0, 4), (c.leave || c.arrive).slice(0, 4)].map((y) => y + tail).find((d) => d >= c.arrive && d <= (c.leave || c.arrive))
+    return day ? { ...s, day, note: s.note.slice(m[0].length) } : s
+  }
   const loose: Spot[] = (m.spots ?? []).map(fill)
   let cities: CityStop[] = (m.cities ?? []).map((c) => ({
     ...c,
     note: c.note ?? '',
     transports: c.transports ?? [],
-    spots: (c.spots ?? []).map(fill),
+    spots: (c.spots ?? []).map(fill).map((s) => dated(s, c)),
   }))
   if (!cities.length) {
     cities = [{ id: uid(), name: m.place || m.country || 'Somewhere', country: m.country, lat: m.lat, lng: m.lng, arrive: m.start_date, leave: m.end_date ?? m.start_date, note: '', transports: [], spots: [] }]

@@ -6,7 +6,7 @@ import { findPlacePic, type PlacePic } from '../lib/placePics'
 import { SPOT_KINDS } from '../lib/colors'
 import { countryAt, haversineKm, searchPlaces, searchSpots, type PlaceHit, type SpotHit } from '../lib/geo'
 import { describe, getWeather, sampleWeather, type Sky, type Weather } from '../lib/weather'
-import { fmtRange, fmtShort, parseDate, plural, timeOf, todayStr, uid } from '../lib/util'
+import { addDays, fmtRange, fmtShort, parseDate, plural, timeOf, todayStr, uid } from '../lib/util'
 import { MiniMap, type MapContext } from './MiniMap'
 import { StayCard, StayForm, useLoop } from './trip'
 import { Icon, Modal } from './ui'
@@ -463,33 +463,82 @@ export function CityCard({ moment, city, index, focused }: { moment: Moment; cit
             </button>
           </div>
           {city.spots.length === 0 && <p className="plan-empty">No places yet. Add what you want to see, eat or do in {city.name}.</p>}
-          <ol className="places">
-            {city.spots.map((s, i) => {
+          {(() => {
+            const row = (s: Spot, i: number) => {
               const k = SPOT_KINDS.find((x) => x.value === s.kind) ?? SPOT_KINDS[0]
-              return (
-                <li key={s.id} className={`place c-${k.color} ${s.done ? 'is-done' : ''} ${hot === s.id ? 'is-hot' : ''}`} onPointerEnter={() => setHot(s.id)} onPointerLeave={() => setHot(null)}>
-                  <span className="place-thumb">
-                    <PlaceThumb spot={s} city={city} own={(s.photo_id && media.find((x) => x.id === s.photo_id)) || null} onOpen={setOpenPic} />
-                    <span className="place-no">{i + 1}</span>
-                  </span>
-                  <div className="place-text">
-                    <p className="place-name">
-                      {s.name}
-                      <span className="spot-kind">{k.label}</span>
-                    </p>
-                    {s.note && <p className="place-note">{s.note}</p>}
-                    {s.lat == null && <p className="place-off">Not on the map yet</p>}
-                  </div>
-                  <button type="button" className="spot-check" role="checkbox" aria-checked={s.done} aria-label={`${s.name}: ${s.done ? 'visited' : 'not visited yet'}`} onClick={() => toggle(s)}>
-                    {s.done && <Icon name="check" size={16} />}
-                  </button>
-                  <button type="button" className="icon-btn" onClick={() => setSpotForm(s)} aria-label={`Edit ${s.name}`}>
-                    <Icon name="pencil" size={16} />
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
+                return (
+                  <li key={s.id} className={`place c-${k.color} ${s.done ? 'is-done' : ''} ${hot === s.id ? 'is-hot' : ''}`} onPointerEnter={() => setHot(s.id)} onPointerLeave={() => setHot(null)}>
+                    <span className="place-thumb">
+                      <PlaceThumb spot={s} city={city} own={(s.photo_id && media.find((x) => x.id === s.photo_id)) || null} onOpen={setOpenPic} />
+                      <span className="place-no">{i + 1}</span>
+                    </span>
+                    <div className="place-text">
+                      <p className="place-name">
+                        {s.name}
+                        <span className="spot-kind">{k.label}</span>
+                      </p>
+                      {s.note && <p className="place-note">{s.note}</p>}
+                      {s.lat == null && <p className="place-off">Not on the map yet</p>}
+                    </div>
+                    <button type="button" className="spot-check" role="checkbox" aria-checked={s.done} aria-label={`${s.name}: ${s.done ? 'visited' : 'not visited yet'}`} onClick={() => toggle(s)}>
+                      {s.done && <Icon name="check" size={16} />}
+                    </button>
+                    <button type="button" className="icon-btn" onClick={() => setSpotForm(s)} aria-label={`Edit ${s.name}`}>
+                      <Icon name="pencil" size={16} />
+                    </button>
+                  </li>
+                )
+            }
+            const numbered = city.spots.map((s, i) => ({ s, i }))
+            const days = [...new Set(city.spots.map((s) => s.day).filter((d): d is string => !!d))].sort()
+            // No place has a day: one plain list, as before.
+            if (!days.length) return <ol className="places">{numbered.map(({ s, i }) => row(s, i))}</ol>
+            const anytime = numbered.filter(({ s }) => !s.day)
+            return (
+              <div className="dayblocks">
+                {days.map((day) => {
+                  const list = numbered.filter(({ s }) => s.day === day)
+                  const date = parseDate(day)
+                  return (
+                    <section key={day} className="dayblock" aria-label={fmtShort(day)}>
+                      <header className="dayblock-head">
+                        <span className="daybadge" aria-hidden="true">
+                          <small>{fmtShort(day).slice(0, 3)}</small>
+                          <strong>{date.getDate()}</strong>
+                          <small>{fmtShort(day).split(' ')[2]}</small>
+                        </span>
+                        <div>
+                          <h5>
+                            {date.toLocaleDateString('en-GB', { weekday: 'long' })}
+                            <span className="dayblock-no">Day {Math.round((+date - +parseDate(moment.start_date)) / 86400000) + 1}</span>
+                          </h5>
+                          <p>
+                            {plural(list.length, 'place')}
+                            {list.some(({ s }) => s.done) ? `, ${list.filter(({ s }) => s.done).length} visited` : ''}
+                          </p>
+                        </div>
+                      </header>
+                      <ol className="places">{list.map(({ s, i }) => row(s, i))}</ol>
+                    </section>
+                  )
+                })}
+                {anytime.length > 0 && (
+                  <section className="dayblock is-anytime" aria-label="Any day">
+                    <header className="dayblock-head">
+                      <span className="daybadge" aria-hidden="true">
+                        <Icon name="star" size={22} />
+                      </span>
+                      <div>
+                        <h5>Any day</h5>
+                        <p>{plural(anytime.length, 'place')} with no particular day</p>
+                      </div>
+                    </header>
+                    <ol className="places">{anytime.map(({ s, i }) => row(s, i))}</ol>
+                  </section>
+                )}
+              </div>
+            )
+          })()}
         </div>
         <PlacesMap city={city} hot={hot} onHot={setHot} />
       </div>
@@ -929,6 +978,12 @@ function SpotForm({ moment, city, spot, onClose }: { moment: Moment; city: CityS
   const [kind, setKind] = useState<SpotKind>(spot?.kind ?? 'sight')
   const [note, setNote] = useState(spot?.note ?? '')
   const [done, setDone] = useState(spot?.done ?? city.arrive <= todayStr())
+  const [day, setDay] = useState(spot?.day ?? '')
+  const cityDays = useMemo(() => {
+    const out: string[] = []
+    for (let d = city.arrive; d && d <= (city.leave || city.arrive) && out.length < 40; d = addDays(d, 1)) out.push(d)
+    return out
+  }, [city.arrive, city.leave])
   const [coords, setCoords] = useState<[number, number] | null>(spot?.lat != null && spot.lng != null ? [spot.lng, spot.lat] : null)
   const [hits, setHits] = useState<SpotHit[] | null>(null)
   const [finding, setFinding] = useState(false)
@@ -975,7 +1030,7 @@ function SpotForm({ moment, city, spot, onClose }: { moment: Moment; city: CityS
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return setError('Give the place a name.')
-    const next: Spot = { id: spot?.id ?? uid(), name: name.trim(), kind, done, note: note.trim(), lng: coords?.[0] ?? null, lat: coords?.[1] ?? null, photo_id: photoId, web_pic: webPic }
+    const next: Spot = { id: spot?.id ?? uid(), name: name.trim(), kind, done, day: day || null, note: note.trim(), lng: coords?.[0] ?? null, lat: coords?.[1] ?? null, photo_id: photoId, web_pic: webPic }
     save(withSpots(spot ? city.spots.map((s) => (s.id === next.id ? next : s)) : [...city.spots, next]), spot ? 'Place saved' : 'Place added')
   }
 
@@ -1037,6 +1092,18 @@ function SpotForm({ moment, city, spot, onClose }: { moment: Moment; city: CityS
                 {k.label}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Day</span>
+          <select value={day} onChange={(e) => setDay(e.target.value)}>
+            <option value="">Any day</option>
+            {cityDays.map((d) => (
+              <option key={d} value={d}>
+                {fmtShort(d)}
+              </option>
+            ))}
+            {day && !cityDays.includes(day) && <option value={day}>{fmtShort(day)}</option>}
           </select>
         </label>
         <label className="field">
