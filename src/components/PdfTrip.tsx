@@ -70,6 +70,12 @@ export function PdfTripButton() {
                   ))}
                 </ol>
                 {state.plan.undated && <p className="pdftrip-warn">No dates were found in the PDF, so the trip is dated from today. Set the real dates with “Edit” on the trip’s page.</p>}
+                {state.plan.guessedAirports.length > 0 && (
+                  <p className="pdftrip-warn">The PDF gave no airport codes, so the airports were picked from the city names: {state.plan.guessedAirports.join(', ')}. Correct them under Flights if any is wrong.</p>
+                )}
+                {state.plan.skipped.length > 0 && (
+                  <p className="pdftrip-warn">Left out, because it comes before the first dated day: {state.plan.skipped.join(', ')}.</p>
+                )}
                 {state.plan.unplaced.length > 0 && (
                   <p className="pdftrip-warn">
                     Could not find on the map: {state.plan.unplaced.join(', ')}. Add {state.plan.unplaced.length === 1 ? 'it' : 'them'} as a city on the trip’s page.
