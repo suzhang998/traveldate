@@ -1,6 +1,6 @@
 # Going live: database, hosting and sync
 
-About 20 minutes, three free accounts, no card needed. When you are done:
+About 20 minutes, two free accounts (GitHub and Supabase), no card needed. When you are done:
 
 - the site is on the internet behind your two logins,
 - photos, videos and everything else live in your own database,
@@ -16,7 +16,7 @@ the linked pages before relying on a number.
  your phones and laptops
         │  (the site: static files)
         ▼
-   Vercel  ◄──── builds on every push ──── GitHub (private repository)
+   GitHub Pages  ◄── built by GitHub Actions on every push ── GitHub repository
         │
         │  from the browser, signed in
         ▼
@@ -42,36 +42,31 @@ your data.
 
 ## Step 2. The code on GitHub
 
-1. Create a **private** repository on github.com (for example `saura-sabrina-site`).
-2. In this folder:
+Everything in this folder goes into your repository (this copy is set up for
+`suzhang998/traveldate`), folders included: `src`, `public`, `supabase` and
+`.github` as well as the loose files.
 
-   ```bash
-   git init
-   git add .
-   git commit -m "Our site"
-   git branch -M main
-   git remote add origin https://github.com/YOUR-NAME/saura-sabrina-site.git
-   git push -u origin main
-   ```
+- **In the browser:** open the repository, choose **Add file → Upload files**,
+  then in File Explorer select everything inside this folder (Ctrl+A) and
+  **drag** it onto the page. Dragging is what brings the folders along; the
+  "choose your files" picker skips them.
+- **With git:** clone the repository, copy everything in, commit and push.
 
-`.env.local` is ignored by git, so your keys do not go into the repository.
-Every push runs `.github/workflows/check.yml`, which confirms the site builds.
+`.env.production` holds the project URL and the publishable key, which are
+public by design. Nothing secret belongs in the repository.
 
-## Step 3. Hosting that follows the repository (Vercel)
+## Step 3. Hosting: GitHub Pages
 
-1. On vercel.com sign in with GitHub, choose **Add New → Project** and import
-   the repository. Vercel recognises Vite (build `npm run build`, output `dist`).
-2. Under **Environment Variables** add `VITE_SUPABASE_URL` and
-   `VITE_SUPABASE_PUBLISHABLE_KEY` (and any optional ones from `.env.example`).
-3. Deploy. You get an address like `saura-sabrina-site.vercel.app`; add your
-   own domain under **Settings → Domains** if you have one.
+1. In the repository open **Settings → Pages** and under "Build and
+   deployment" set **Source** to **GitHub Actions**. Do this once.
+2. Push (or upload) to `main`. The workflow in `.github/workflows/deploy.yml`
+   builds the site and publishes it; watch it under the **Actions** tab.
+3. The site is at `https://suzhang998.github.io/traveldate/`.
 
-From now on **every push to `main` rebuilds and publishes the site** in about
-a minute, and every other branch gets its own preview address. Changing an
-environment variable needs a redeploy to take effect.
-
-Netlify and Cloudflare Pages work the same way (build `npm run build`, publish
-`dist`, same variables) if you prefer either.
+From now on **every push to `main` rebuilds and publishes the site** in a
+minute or two. GitHub Pages is free for public repositories; a private
+repository needs a paid GitHub plan for Pages, or use Vercel instead (import
+the repository there; it reads the same `.env.production`).
 
 ## Step 4. Check it
 
@@ -94,8 +89,7 @@ the other.
 - **Two people editing the same trip at the same moment.** A trip is saved
   whole, so the later save wins for that trip. Photos, chats and settings are
   separate rows and do not collide with it.
-- **Code.** GitHub holds the code; the host rebuilds from it. Either of you can
-  push.
+- **Code.** GitHub holds the code and rebuilds the site from it on every push.
 
 ## What is free, and where the edges are
 
@@ -103,7 +97,7 @@ the other.
 |---|---|---|---|
 | Database, sign-in, sync | Supabase Free | 500 MB database, 50,000 monthly users, Realtime included | The project pauses after a week with no activity; un-pause it in the dashboard. Using the site queries the database, which is activity. |
 | Photos and videos | Supabase Storage | 1 GB in total, 50 MB per file, 5 GB of downloads a month | Video. Photos are shrunk before upload (typically well under 1 MB each, so 1 GB holds on the order of a thousand or more); one 50 MB video takes 5% of the space. |
-| Hosting | Vercel Hobby | 100 GB of traffic a month, personal non-commercial use | None for two people. |
+| Hosting | GitHub Pages | Free for public repositories | The code is public (the data is not). |
 | Weather, city search | Open-Meteo | 10,000 calls a day, non-commercial, no key | None for two people. |
 | Finding places | OpenStreetMap Nominatim | No key, one search a second | Do not automate bulk searches against it. |
 | Pictures of places | Wikipedia, Wikimedia Commons | No key | Not every place has a picture; use your own photo. |
@@ -111,7 +105,7 @@ the other.
 | Extra pictures (optional) | Pexels | Free key, 200 requests an hour, 20,000 a month | Credit is shown on the picture. |
 
 Sources: supabase.com/pricing and supabase.com/docs/guides/storage/uploads/file-limits,
-vercel.com/docs/plans/hobby, open-meteo.com/en/terms, openfreemap.org,
+docs.github.com (GitHub Pages), open-meteo.com/en/terms, openfreemap.org,
 help.pexels.com (API limits).
 
 ### When the free storage fills up
@@ -127,7 +121,7 @@ Settings → Connections shows how much of the 1 GB is used. When it gets close:
 
 ## Optional upgrades that use a key
 
-All are off until you add the variable in Vercel and redeploy.
+All are off until you add the variable to `.env.production` and push.
 
 - `VITE_PEXELS_KEY`: stock photos for places with no Wikipedia picture.
   Free at pexels.com/api.

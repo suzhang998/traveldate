@@ -50,7 +50,12 @@ npm run dev
 You should get the sign-in page. Sign in, open **Settings** (the gear), and set
 your names, the date you got together and your home base.
 
-### 3. Put it on your domain (Vercel)
+### 3. Put it online
+
+This copy is set up for **GitHub Pages**: see `DEPLOY.md`, steps 2 and 3. The
+Vercel route below also works.
+
+#### Vercel instead
 
 1. Push this folder to a **private** GitHub repository.
 2. In Vercel choose **Add New → Project**, import the repository. It detects

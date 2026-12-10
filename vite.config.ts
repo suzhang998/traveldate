@@ -16,6 +16,9 @@ const demoLabel = (): Plugin => ({
 // `npm run build` makes the normal site in dist/.
 // `npm run build:preview` makes one self-contained demo file in dist-preview/.
 export default defineConfig(({ mode }) => ({
+  // Relative addresses, so the built site works at a domain's root (Vercel, Netlify) and in a
+  // sub-folder (GitHub Pages serves it at /<repository>/).
+  base: './',
   plugins: [react(), ...(mode === 'singlefile' ? [viteSingleFile(), demoLabel()] : [])],
   build: mode === 'singlefile' ? { outDir: 'dist-preview' } : {},
 }))
