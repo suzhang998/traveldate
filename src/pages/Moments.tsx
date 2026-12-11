@@ -1,4 +1,4 @@
-import { BookingCheck, useToBookCount } from '../components/bookcheck'
+import { BookingCheck, FlightsToBook, useToBookCount } from '../components/bookcheck'
 import { useMemo, useState } from 'react'
 import type { Flight, Kind, Media, Moment } from '../lib/types'
 import { coverOf, useStore } from '../lib/store'
@@ -417,9 +417,12 @@ export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {
             </button>
           </div>
         </div>
-        {moment.flights.length === 0 ? (
-          <p className="plan-empty">{upcoming ? 'No flights yet. Add them when you book.' : 'No flights logged for this trip.'}</p>
-        ) : (
+        <FlightsToBook
+          moment={moment}
+          onAdd={() => setFlightForm('new')}
+          empty={moment.flights.length === 0 ? <p className="plan-empty">{upcoming ? 'No flights yet. Add them when you book.' : 'No flights logged for this trip.'}</p> : null}
+        />
+        {moment.flights.length === 0 ? null : (
           <div className="pass-grid">
             {moment.flights.map((f) => (
               <BoardingPass key={f.id} flight={f} onEdit={() => setFlightForm(f)} />

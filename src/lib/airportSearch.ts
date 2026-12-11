@@ -21,6 +21,7 @@ const MAIN_AIRPORT: Record<string, string> = {
   toronto: 'YYZ', montreal: 'YUL', london: 'LHR', paris: 'CDG', 'new york': 'JFK', 'new york city': 'JFK', tokyo: 'HND', osaka: 'KIX', milan: 'MXP', rome: 'FCO',
   chicago: 'ORD', washington: 'IAD', 'sao paulo': 'GRU', 'buenos aires': 'EZE', seoul: 'ICN', shanghai: 'PVG', beijing: 'PEK', bangkok: 'BKK', istanbul: 'IST',
   moscow: 'SVO', berlin: 'BER', stockholm: 'ARN', houston: 'IAH', dallas: 'DFW', 'los angeles': 'LAX', 'san francisco': 'SFO', miami: 'MIA', 'kuala lumpur': 'KUL',
+  'hong kong': 'HKG', seattle: 'SEA', kyoto: 'KIX', vancouver: 'YVR',
   jakarta: 'CGK', taipei: 'TPE', dubai: 'DXB', melbourne: 'MEL', belfast: 'BFS', glasgow: 'GLA', 'rio de janeiro': 'GIG', reykjavik: 'KEF', oslo: 'OSL', warsaw: 'WAW',
 }
 
@@ -43,6 +44,19 @@ function around(airports: Map<string, Airport>, city: { name: string; lat: numbe
 /** The airport most people mean when they name a city: "Toronto" is YYZ, not the island airport. */
 export function mainAirport(airports: Map<string, Airport>, city: { name: string; lat: number; lng: number }): Airport | null {
   return around(airports, city)[0]?.a ?? null
+}
+
+/**
+ * The airport to search flights from or to for a city, only when there is little doubt which one
+ * it is: the city's usual airport where that is known, otherwise the one major airport close by.
+ * With two major airports in reach, or only small ones, it answers null and the search is left
+ * to the city's name: a wrong airport in a flight search is worse than none.
+ */
+export function sureAirport(airports: Map<string, Airport>, city: { name: string; lat: number; lng: number }): string | null {
+  const main = MAIN_AIRPORT[fold(city.name)]
+  if (main && airports.has(main)) return main
+  const major = around(airports, city).filter((x) => x.a.large && x.km <= 45 && !MILITARY_RE.test(x.a.name))
+  return major.length === 1 ? major[0].a.code : null
 }
 
 export async function searchAirports(typed: string, limit = 7): Promise<AirportHit[]> {

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { loadAirports, type Airport } from '../lib/geo'
 import { bookingsOf, setBooked, toBook, type BookItem } from '../lib/bookings'
 import { useStore } from '../lib/store'
 import type { Moment } from '../lib/types'
@@ -6,7 +7,7 @@ import { plural, todayStr } from '../lib/util'
 import { Icon, Link } from './ui'
 import { Logo } from './logo'
 import { brandColor, siteDomain } from '../lib/brands'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
 const KIND_COLOR: Record<BookItem['kind'], string> = { flight: 'azure', stay: 'violet', ride: 'jade', place: 'pink' }
 
@@ -32,7 +33,7 @@ export function BookSites({ item }: { item: BookItem }) {
   if (!item.sites?.length) return null
   return (
     <p className="booksites">
-      <span>Book it on</span>
+      <span>{item.kind === 'flight' && item.missing ? 'Search on' : 'Book it on'}</span>
       {item.sites.map((l) => {
         const domain = l.domain ?? siteDomain(l.url)
         const tint = brandColor(domain)
@@ -43,6 +44,7 @@ export function BookSites({ item }: { item: BookItem }) {
           </a>
         )
       })}
+      {item.note && <small className="booksites-note">{item.note}</small>}
     </p>
   )
 }
@@ -51,6 +53,17 @@ export function BookSites({ item }: { item: BookItem }) {
 export function useToBookCount(moment: Moment): number {
   const { settings } = useStore()
   return useMemo(() => ((moment.end_date ?? moment.start_date) >= todayStr() ? bookingsOf(moment, settings).filter((i) => !i.booked && i.date >= todayStr()).length : 0), [moment, settings])
+}
+
+/** The built-in airport list, once it has loaded: flight searches then open with both airports filled in. */
+function useAirports(): Map<string, Airport> | null {
+  const [airports, setAirports] = useState<Map<string, Airport> | null>(null)
+  useEffect(() => {
+    let on = true
+    loadAirports().then((a) => on && setAirports(a), () => {})
+    return () => void (on = false)
+  }, [])
+  return airports
 }
 
 function useToggle() {
@@ -72,58 +85,91 @@ function useToggle() {
   return { toggle, busy }
 }
 
-/**
- * On a trip's page: what is still to book. Only the flights, stays, rides and places that are
- * not booked yet, plus what has not been added at all, each with the sites to book it on. A
- * booked item is not listed, and when nothing is left (or the trip is over) the whole card goes.
- * A tick marks an item booked; the item's own form can set it back to "not yet".
- */
-export function BookingCheck({ moment }: { moment: Moment }) {
+/** What is still to book on a trip that is not over yet. Booked things are left out. */
+export function useToBookItems(moment: Moment): BookItem[] {
   const { settings } = useStore()
-  const open = useMemo(() => bookingsOf(moment, settings).filter((i) => !i.booked), [moment, settings])
+  const airports = useAirports()
+  return useMemo(() => ((moment.end_date ?? moment.start_date) < todayStr() ? [] : bookingsOf(moment, settings, airports).filter((i) => !i.booked)), [moment, settings, airports])
+}
+
+/**
+ * A short list of things to book, one line each: what it is, a Book button that opens the sites
+ * to book it on, and either a tick (it exists, mark it booked) or Add (it is not on the trip yet).
+ * Only one item's sites are open at a time, so the list stays short. Nothing is drawn when the
+ * list is empty.
+ */
+function ToBookStrip({ title, items, onAdd }: { title: string; items: BookItem[]; onAdd?: (item: BookItem) => void }) {
   const { toggle, busy } = useToggle()
-  if (!open.length || (moment.end_date ?? moment.start_date) < todayStr()) return null
+  const [open, setOpen] = useState('')
+  if (!items.length) return null
   return (
-    <details className="bookcheck" open>
-      <summary>
-        <span className="bookcheck-icon" aria-hidden="true">
-          <Icon name="ticket" size={20} />
-        </span>
-        <span className="bookcheck-title">
-          <strong>Still to book</strong>
-          <small>Book each one on any of the sites under it, then tick it off. Booked things are not listed.</small>
-        </span>
-        <span className="bookcheck-count">{open.length} to book</span>
-      </summary>
-      <ul className="bookcheck-list">
-        {open.map((i) => (
-          <li key={i.key} className={`bookrow c-${KIND_COLOR[i.kind]} ${i.missing ? 'is-missing' : ''}`}>
-            <span className="bookrow-icon" aria-hidden="true">
-              <Icon name={i.icon} size={16} />
+    <section className="tbstrip" aria-label={title}>
+      <h4 className="tbstrip-head">
+        {title}
+        <span>{items.length}</span>
+      </h4>
+      <ul>
+        {items.map((i) => (
+          <li key={i.key} className={`tbrow c-${KIND_COLOR[i.kind]}`}>
+            <span className="tbrow-icon" aria-hidden="true">
+              <Icon name={i.icon} size={15} />
             </span>
-            <span className="bookrow-text">
+            <span className="tbrow-text">
               <strong>{i.label}</strong>
               <small>{i.detail}</small>
             </span>
-            {i.missing ? (
-              <span className="bookrow-hint">Then add it below</span>
-            ) : (
-              <button type="button" className="chip-btn chip-btn-line bookrow-done" onClick={() => toggle(i, true)} disabled={busy === i.key}>
-                <Icon name="check" size={14} /> Mark as booked
-              </button>
-            )}
-            <BookSites item={i} />
+            <span className="tbrow-acts">
+              {i.sites && i.sites.length > 0 && (
+                <button type="button" className="chip-btn chip-btn-solid" aria-expanded={open === i.key} onClick={() => setOpen(open === i.key ? '' : i.key)}>
+                  Book
+                </button>
+              )}
+              {i.missing ? (
+                onAdd && (
+                  <button type="button" className="chip-btn chip-btn-line" onClick={() => onAdd(i)} aria-label={`Add it to the trip: ${i.label}`}>
+                    Add
+                  </button>
+                )
+              ) : (
+                <button type="button" className="bookrow-tick" onClick={() => toggle(i, true)} disabled={busy === i.key} aria-label={`Mark as booked: ${i.label}`} title="Mark as booked">
+                  <Icon name="check" size={15} />
+                </button>
+              )}
+            </span>
+            {open === i.key && <BookSites item={i} />}
           </li>
         ))}
       </ul>
-    </details>
+    </section>
   )
+}
+
+/** At the top of a trip's page, in the Flights section: the flights from home and back that are not booked or not added yet. */
+export function FlightsToBook({ moment, onAdd, empty }: { moment: Moment; onAdd: () => void; empty?: ReactNode }) {
+  const items = useToBookItems(moment).filter((i) => i.kind === 'flight')
+  // `empty` is what the Flights section says when it has nothing to show at all.
+  if (!items.length) return <>{empty}</>
+  return <ToBookStrip title="Flights to book" items={items} onAdd={onAdd} />
+}
+
+/** Inside a city's card: the stay, the ride in and the places of that city that are not booked or not added yet. */
+export function CityToBook({ moment, cityId, cityName, onAdd }: { moment: Moment; cityId: string; cityName: string; onAdd: (kind: BookItem['kind']) => void }) {
+  const items = useToBookItems(moment).filter((i) => i.kind !== 'flight' && i.cityId === cityId)
+  return <ToBookStrip title={`To book in ${cityName}`} items={items} onAdd={(i) => onAdd(i.kind)} />
+}
+
+/** Whatever is left: things to book that belong to no city on the trip (a stay in a place that is not one of its cities). */
+export function BookingCheck({ moment }: { moment: Moment }) {
+  const cities = new Set(moment.cities.map((c) => c.id))
+  const items = useToBookItems(moment).filter((i) => i.kind !== 'flight' && !(i.cityId && cities.has(i.cityId)))
+  return <ToBookStrip title="Also to book" items={items} />
 }
 
 /** On the dashboard: everything not booked yet across the trips ahead, soonest first, in a list that scrolls. */
 export function ToBookCard() {
   const { moments, settings } = useStore()
-  const items = useMemo(() => toBook(moments, settings), [moments, settings])
+  const airports = useAirports()
+  const items = useMemo(() => toBook(moments, settings, undefined, airports), [moments, settings, airports])
   const { toggle, busy } = useToggle()
   const trips = new Set(items.map((i) => i.trip.id)).size
   const [open, setOpen] = useState('')

@@ -156,9 +156,22 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   yet; a metro ride or a drive as needing none. A place can be marked as
   needing a booking (a dinner table, a timed ticket). A trip's page lists
   only what is not booked yet, plus what has not been added at all (a city
-  with no stay, a leg with no ride). **Mark as booked** takes an item off
-  the list; when nothing is left, or the trip is over, the card is not shown
-  at all. To set something back to "not yet", open its own form. On the
+  with no stay, a leg with no ride), each where it belongs: **Flights to
+  book** at the top of the Flights section, and a short **To book in
+  (city)** strip inside each city's card for that city's stay, ride in and
+  places. Each line has **Book** (opens the sites for it), and either a tick
+  that marks it booked or **Add**, which opens the form to add it. A strip
+  is only there while it has something in it, and none are shown once the
+  trip is over. A trip with no flights on it yet also lists the flights from
+  home: one return ticket when the trip starts and ends in the same city,
+  otherwise the flight there and the flight back separately, each with
+  flight searches (Skyscanner, Trip.com, Google Flights, KAYAK). "Home" is
+  the home base in Settings; the searches open with both airports and the
+  trip's dates filled in when each city has one obvious airport, and
+  otherwise Google Flights opens with the city names. Flights are not asked
+  for when the trip is within about 150 km of home, when the first city
+  already has a train, bus or drive into it, or (the flight there) once the
+  trip has begun. Adding the flights under Flights takes them off the list. To set something back to "not yet", open its own form. On the
   dashboard, **Still to book** gathers the same items across the trips
   ahead, soonest first, in a list that scrolls. The rules are in
   `src/lib/bookings.ts`.
@@ -167,8 +180,8 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   for a stay; the country's rail company (VIA Rail in Canada, SNCF in
   France and so on) for a train; Busbud and FlixBus for a bus; Skyscanner,
   Trip.com and Google Flights for a flight; OpenTable or GetYourGuide for a
-  place. On a trip's checklist they sit under the item; in **Still to book**
-  a **Book** button opens them. Stay and flight links open with the city and
+  place. On a trip's page and in the dashboard's **Still to book**, a
+  **Book** button on the item opens them. Stay and flight links open with the city and
   dates filled in. Rail and bus companies use their own station codes, so
   those open the site and you pick the stations there; Rome2rio and Google
   Maps, listed alongside, do open with both cities filled in. A trip that

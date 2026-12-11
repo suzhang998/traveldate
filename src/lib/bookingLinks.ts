@@ -52,20 +52,22 @@ const RAIL: [RegExp, string, string][] = [
   [/sweden/i, 'SJ', 'https://www.sj.se/en'],
 ]
 
-/** Where to look for a flight: comparison sites first, with the airports and date filled in where the site allows. */
-export function flightLinks(from: string, to: string, date: string, codes?: [string, string]): BookLink[] {
-  const links: BookLink[] = []
-  if (codes) {
-    links.push({ site: 'Skyscanner', url: `https://www.skyscanner.net/transport/flights/${codes[0].toLowerCase()}/${codes[1].toLowerCase()}/${yymmdd(date)}/` })
-    links.push({ site: 'Trip.com', url: `https://www.trip.com/flights/showfarefirst?dcity=${codes[0].toLowerCase()}&acity=${codes[1].toLowerCase()}&ddate=${date}&triptype=ow&class=y&quantity=2` })
-    links.push({ site: 'Google Flights', url: `https://www.google.com/travel/flights?q=${q(`Flights from ${from} to ${to} on ${date} one way`)}` })
-    links.push({ site: 'KAYAK', url: `https://www.kayak.com/flights/${codes[0]}-${codes[1]}/${date}` })
-  } else {
-    links.push({ site: 'Google Flights', url: `https://www.google.com/travel/flights?q=${q(`Flights from ${from} to ${to} on ${date} one way`)}` })
-    links.push({ site: 'Skyscanner', url: 'https://www.skyscanner.net/flights' })
-    links.push({ site: 'Trip.com', url: 'https://www.trip.com/flights/' })
-  }
-  return links
+/**
+ * Where to look for a flight: comparison sites, with the airports and dates filled in where the
+ * site allows. `codes` are the two airports when they are known; `back` is the date of the flight
+ * home, for a return ticket. Without a `from` (no home city set) only the destination is filled in.
+ */
+export function flightLinks(from: string, to: string, date: string, codes?: [string, string], back?: string): BookLink[] {
+  const ask = `Flights ${from ? `from ${from} ` : ''}to ${to} on ${date}${back ? ` through ${back}` : ' one way'}`
+  const google: BookLink = { site: 'Google Flights', url: `https://www.google.com/travel/flights?q=${q(ask)}` }
+  if (!codes) return [google, { site: 'Skyscanner', url: 'https://www.skyscanner.net/flights' }, { site: 'Trip.com', url: 'https://www.trip.com/flights/' }]
+  const [a, b] = codes
+  return [
+    { site: 'Skyscanner', url: `https://www.skyscanner.net/transport/flights/${a.toLowerCase()}/${b.toLowerCase()}/${yymmdd(date)}/${back ? `${yymmdd(back)}/` : ''}` },
+    { site: 'Trip.com', url: `https://www.trip.com/flights/showfarefirst?dcity=${a.toLowerCase()}&acity=${b.toLowerCase()}&ddate=${date}${back ? `&rdate=${back}&triptype=rt` : '&triptype=ow'}&class=y&quantity=2` },
+    google,
+    { site: 'KAYAK', url: `https://www.kayak.com/flights/${a}-${b}/${date}${back ? `/${back}` : ''}` },
+  ]
 }
 
 /** Where Trainline sells train tickets. */

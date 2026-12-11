@@ -1,4 +1,4 @@
-import { BookedField } from './bookcheck'
+import { BookedField, CityToBook } from './bookcheck'
 import { rideBooked } from '../lib/bookings'
 import { Logo } from './logo'
 import { brandIn } from '../lib/brands'
@@ -393,6 +393,7 @@ export function CityCard({ moment, city, index, focused }: { moment: Moment; cit
         </button>
       </header>
       {city.note && <p className="city-note">{city.note}</p>}
+      <CityToBook moment={moment} cityId={city.id} cityName={city.name} onAdd={(kind) => (kind === 'stay' ? setStayForm('new') : kind === 'ride' ? setRideForm('new') : setSpotForm('new'))} />
       <WeatherStrip lat={city.lat} lng={city.lng} start={city.arrive} end={city.leave} />
 
       <div className="city-row">
