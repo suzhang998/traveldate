@@ -162,13 +162,35 @@ export interface ChatAnswer {
   confirm: boolean
   /** They have just said yes to that: time to write the plan. */
   create: boolean
+  /** The code of an existing trip ("T1") when the proposal is to add places to it, not to make a new trip. */
+  mergeInto: string
   model: string
+}
+
+/** A place to add to an existing trip: which of its cities, and on which day. */
+export interface AiAddition {
+  city: string
+  date: string // YYYY-MM-DD, or '' for no particular day
+  name: string
+  kind: SpotKind
+  note: string
 }
 
 const CHAT_SCHEMA = {
   type: 'OBJECT',
-  properties: { reply: { type: 'STRING' }, suggestions: { type: 'ARRAY', items: { type: 'STRING' } }, confirm: { type: 'BOOLEAN' }, create: { type: 'BOOLEAN' } },
-  required: ['reply', 'suggestions', 'confirm', 'create'],
+  properties: { reply: { type: 'STRING' }, suggestions: { type: 'ARRAY', items: { type: 'STRING' } }, confirm: { type: 'BOOLEAN' }, create: { type: 'BOOLEAN' }, merge_into: { type: 'STRING' } },
+  required: ['reply', 'suggestions', 'confirm', 'create', 'merge_into'],
+}
+
+const ADD_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    places: {
+      type: 'ARRAY',
+      items: { type: 'OBJECT', properties: { city: { type: 'STRING' }, date: { type: 'STRING' }, name: { type: 'STRING' }, kind: { type: 'STRING', enum: ['sight', 'food', 'nature', 'culture', 'night', 'other'] }, note: { type: 'STRING' } }, required: ['city', 'date', 'name', 'kind', 'note'] },
+    },
+  },
+  required: ['places'],
 }
 
 const PLAN_SCHEMA = {
@@ -208,7 +230,7 @@ ${
 
 ${
   ctx.trips
-    ? `TRIPS THEY HAVE ALREADY PLANNED. They are away on these dates, in these places:\n${ctx.trips}\nA new trip must never overlap these dates. If they ask for dates that clash, say which trip it clashes with and offer the nearest free dates instead. If they ask about a day that falls inside one of these trips, tell them where they already are that day and suggest things to do there in words; this chat cannot add to an existing trip (they add places on that trip's own page), so do not offer to create anything for it.`
+    ? `TRIPS THEY HAVE ALREADY PLANNED, each with a code in square brackets. They are away on these dates, in these places:\n${ctx.trips}\nA new trip must never overlap these dates. If they ask for a new trip on dates that clash, say which trip it clashes with and offer the nearest free dates instead.`
     : 'They have no other trips planned at the moment.'
 }`
 
@@ -223,9 +245,11 @@ HOW TO CHAT
 - When you know where, when and how long, PROPOSE the trip in words: the dates, then one short line per city ("Lisbon, 3 nights: Belém, the Alfama viewpoints, a day in Sintra"), kept under about 90 words in all, and finish by asking if you should add it to their trips. Set "confirm" to true on that message.
 - If they ask for a change, propose again with the change and ask again ("confirm" true).
 - Only when they clearly say yes to your proposal ("yes", "looks good", "add it", "go ahead"): reply with one short sentence saying you are adding it, and set "create" to true. Never set "create" unless your previous message asked them to confirm and they agreed.
+- ADDING TO A TRIP THEY ALREADY HAVE: if what they ask about falls on a day inside one of their planned trips (for example "what can we do on the 25th?" while they are away then), do not propose a new trip. Say where they already are that day, suggest two to five specific things to do there in words, and ask whether to add them to that trip on that day ("Shall I add these to "Christmas in Québec" for 25 December?"). On that message set "confirm" to true and "merge_into" to the trip's code, for example "T1". When they say yes, set "create" to true and keep "merge_into" set. You only ever add places to an existing trip; you never change its dates, cities, flights or stays.
 - Only suggest real places you are confident exist. Do not invent opening hours, prices or bookings.
 
-Always answer with one JSON object and nothing else: {"reply": string, "suggestions": string[], "confirm": boolean, "create": boolean}.
+Always answer with one JSON object and nothing else: {"reply": string, "suggestions": string[], "confirm": boolean, "create": boolean, "merge_into": string}.
+- "merge_into": the code of the existing trip you are proposing to add places to, otherwise "".
 - "suggestions": two to four short answers they might tap in reply, each at most five words, written as they would say them ("Late May", "About a week", "You choose"). After a proposal include "Yes, add it" first.`
 
 const planRules = (ctx: AiContext) => `You turn a finished trip-planning conversation into the trip itself, as JSON, for a couple's private travel website. Build exactly the trip they agreed to in the conversation: the same cities, order, dates and length, and the places that were mentioned, filled out with more good ones.
@@ -340,12 +364,13 @@ const turns = (history: AiTurn[]) => history.map((t) => ({ role: t.role, parts: 
 export async function askPlanner(history: AiTurn[], ctx: AiContext): Promise<ChatAnswer> {
   const { text, model } = await call('chat', chatRules(ctx), turns(history), CHAT_SCHEMA, 0.7)
   const data = unwrap(text)
-  if (!data) return { reply: text.trim(), suggestions: [], confirm: false, create: false, model } // it answered in plain words; show them as they are
+  if (!data) return { reply: text.trim(), suggestions: [], confirm: false, create: false, mergeInto: '', model } // it answered in plain words; show them as they are
   return {
     reply: str(data.reply) || 'I did not get an answer I could use. Try asking again.',
     suggestions: (Array.isArray(data.suggestions) ? data.suggestions : []).map(str).filter((t) => t && t.length <= 40).slice(0, 4),
     confirm: data.confirm === true,
     create: data.create === true,
+    mergeInto: str(data.merge_into).replace(/[^A-Za-z0-9]/g, '').toUpperCase(),
     model,
   }
 }
@@ -359,4 +384,59 @@ export async function buildPlan(history: AiTurn[], ctx: AiContext): Promise<{ pl
   const plan = toPlan((data?.plan as Record<string, unknown>) ?? data)
   if (!plan) throw new AiError('Gemini did not send back a plan I could read. Say “yes, add it” again to retry.')
   return { plan, model }
+}
+
+/**
+ * After a yes to "add these to your existing trip": writes the agreed places out, each with the
+ * city of that trip it belongs to and its day. `trip` is that trip's line from the context.
+ */
+export async function buildAdditions(history: AiTurn[], ctx: AiContext, trip: string): Promise<AiAddition[]> {
+  const system = `You turn the end of a trip-planning conversation into a list of places to add to a trip the couple already has, as JSON, for their private travel website.
+
+${about(ctx)}
+
+THE TRIP TO ADD TO:
+${trip}
+
+Write out the specific places the assistant suggested for this trip in the conversation, leaving out any they turned down. Nothing that was not mentioned.
+Answer with one JSON object and nothing else: {"places": [{"city": string, "date": string, "name": string, "kind": string, "note": string}]}.
+- "city": the city of THAT trip the place belongs to, spelled exactly as in the trip above.
+- "date": YYYY-MM-DD, the day it was proposed for, which must be a day they are in that city. "" if no day was agreed.
+- "name": the place's own name. "kind": one of ${KINDS.join(', ')}. "note": one short practical line, or "".`
+  const asked = [...turns(history), { role: 'user', parts: [{ text: 'Write out the places to add now, as JSON.' }] }]
+  const { text } = await call('chat', system, asked, ADD_SCHEMA, 0.3)
+  const list = unwrap(text)?.places
+  const places: AiAddition[] = (Array.isArray(list) ? (list as Record<string, unknown>[]) : [])
+    .filter((p) => str(p?.name))
+    .slice(0, 12)
+    .map((p) => ({ city: str(p.city), date: /^\d{4}-\d{2}-\d{2}$/.test(str(p.date)) ? str(p.date) : '', name: str(p.name).slice(0, 60), kind: KINDS.includes(p.kind as SpotKind) ? (p.kind as SpotKind) : 'sight', note: str(p.note).slice(0, 200) }))
+  if (!places.length) throw new AiError('Gemini did not send back any places I could read. Say “yes, add it” again to retry.')
+  return places
+}
+
+/** What pressing "Finalize" should do with the conversation so far. */
+export interface Verdict {
+  action: 'add_to_trip' | 'new_trip' | 'not_ready'
+  trip: string // the existing trip's code for add_to_trip
+  reply: string // for not_ready: what is still missing, in one sentence
+}
+
+/**
+ * "Finalize" does not wait for the assistant to ask. This reads the conversation and says what
+ * it has settled: places for a trip they already have, a new trip, or not enough yet.
+ */
+export async function decideFinal(history: AiTurn[], ctx: AiContext): Promise<Verdict> {
+  const system = `You read a trip-planning conversation from a couple's private travel website and decide what it has settled, as JSON. They have pressed "Finalize".
+
+${about(ctx)}
+
+Answer with one JSON object and nothing else: {"action": string, "trip": string, "reply": string}.
+- "action" is "add_to_trip" when the conversation is about things to do on days that fall inside one of their already planned trips, and at least one specific place was suggested; set "trip" to that trip's code, for example "T1".
+- "action" is "new_trip" when a new trip was discussed with at least a destination and a rough length or dates; "trip" is "".
+- "action" is "not_ready" when there is not enough to add anything yet; "reply" then says in one friendly sentence what is still missing. Otherwise "reply" is "".`
+  const asked = [...turns(history), { role: 'user', parts: [{ text: 'Finalize: decide now, as JSON.' }] }]
+  const { text } = await call('chat', system, asked, { type: 'OBJECT', properties: { action: { type: 'STRING', enum: ['add_to_trip', 'new_trip', 'not_ready'] }, trip: { type: 'STRING' }, reply: { type: 'STRING' } }, required: ['action', 'trip', 'reply'] }, 0.2)
+  const data = unwrap(text)
+  const action = str(data?.action)
+  return { action: action === 'add_to_trip' || action === 'new_trip' ? action : 'not_ready', trip: str(data?.trip).replace(/[^A-Za-z0-9]/g, '').toUpperCase(), reply: str(data?.reply) }
 }

@@ -1,7 +1,8 @@
-import type { AiCity, AiPlace, AiPlan } from './ai'
+import type { AiAddition, AiCity, AiPlace, AiPlan } from './ai'
+import type { Moment, Spot } from './types'
 import { cityFinder, fold, searchCitiesOnline, type CityHit } from './places'
 import type { DraftPlan } from './planParse'
-import { addDays } from './util'
+import { addDays, uid } from './util'
 
 /** A city from the assistant's plan, with where it is on the map (null when it could not be found). */
 export interface Located {
@@ -87,4 +88,52 @@ export function toDraft(plan: AiPlan, located: Located[], start: string): DraftP
     skipped: [],
     guessedAirports: [],
   }
+}
+
+/** A place put into an existing trip by the chat, remembered so it can be taken out again. */
+export interface MergedPlace {
+  spotId: string
+  cityId: string
+  city: string
+  date: string // '' for any day
+  name: string
+  kind: AiAddition['kind']
+  note: string
+}
+
+/**
+ * Adds places to a trip you already have, without touching anything else on it. Each place goes
+ * to the city it names (or, when it names none, the city you are in on its date), under its day
+ * when that day is within your stay there. Places already on the trip, and ones that fit no city,
+ * are skipped and reported.
+ */
+export function mergePlaces(trip: Moment, adds: AiAddition[]): { moment: Moment; added: MergedPlace[]; skipped: string[] } {
+  const cities = trip.cities.map((c) => ({ ...c, spots: [...c.spots] }))
+  const added: MergedPlace[] = []
+  const skipped: string[] = []
+  for (const a of adds) {
+    const byName = cities.filter((c) => fold(c.name) === fold(a.city) || fold(c.name).includes(fold(a.city)) || (a.city && fold(a.city).includes(fold(c.name))))
+    const byDate = a.date ? cities.filter((c) => c.arrive <= a.date && a.date <= c.leave) : []
+    // A named city must be one of this trip's; only a place with no city goes by its date.
+    const city = a.city.trim() ? byName.find((c) => byDate.includes(c)) ?? byName[0] : byDate[0] ?? (cities.length === 1 ? cities[0] : undefined)
+    if (!city) {
+      skipped.push(`${a.name} (${a.city.trim() ? `${a.city} is not on this trip` : 'no city of this trip fits'})`)
+      continue
+    }
+    if (city.spots.some((s) => fold(s.name) === fold(a.name))) {
+      skipped.push(`${a.name} (already on the trip)`)
+      continue
+    }
+    const day = a.date && city.arrive <= a.date && a.date <= city.leave ? a.date : null
+    const spot: Spot = { id: uid(), name: a.name, kind: a.kind, done: false, note: a.note, lat: null, lng: null, photo_id: null, web_pic: true, day }
+    city.spots.push(spot)
+    added.push({ spotId: spot.id, cityId: city.id, city: city.name, date: day ?? '', name: a.name, kind: a.kind, note: a.note })
+  }
+  return { moment: { ...trip, cities }, added, skipped }
+}
+
+/** Takes places the chat added back out of a trip. */
+export function unmergePlaces(trip: Moment, placed: MergedPlace[]): Moment {
+  const ids = new Set(placed.map((p) => p.spotId))
+  return { ...trip, cities: trip.cities.map((c) => ({ ...c, spots: c.spots.filter((s) => !ids.has(s.id)) })) }
 }

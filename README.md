@@ -164,10 +164,21 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   out, shown as a card with the route map and each city's places by day, and
   added to your trips, with an "Undo" on the card. Ask for a change, confirm
   again, and the same trip is updated.
+  - *Finalize.* Under the chat box, "Finalize and add to trips" does the
+    same as saying yes, without waiting to be asked: it works out what the
+    conversation settled and adds it.
+  - *Adding to a trip you already have.* Ask about a day when you are
+    already away ("what can we do on the 25th?") and the assistant suggests
+    things for where you are that day, then offers to add them to that trip.
+    On yes (or Finalize) the places go onto that trip under that day; nothing
+    else on the trip is touched, and the card has an "Undo". Places already
+    on the trip, or in a city the trip does not visit, are left out and
+    listed.
   - *Clashes.* The assistant is told your upcoming trips (names, dates,
     cities) so it plans around them, and the site checks the finished plan
     itself: if the dates overlap a trip you already have, it is not added
-    until you change the first day or choose to add it anyway.
+    until you change the first day, add it as a separate trip, or (when it
+    is to the same cities) add its places to the existing trip instead.
   - *Speed.* The conversation runs on the lightest model the key offers
     (Flash-Lite) with thinking turned down, and never writes the plan. Only
     the one call after your yes uses the stronger Flash model.
