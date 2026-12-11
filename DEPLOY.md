@@ -226,34 +226,47 @@ products. The chat is sent only what you type, your three preferences, and
 the names, dates and cities of your upcoming trips (so it can avoid clashes).
 Keep booking references and personal details out of it.
 
-## Events near you (optional)
+## Special today (optional keys)
 
-"Around you today" on the dashboard shows public holidays with no setup.
+The section at the top of the dashboard shows the weather and public holidays
+with no setup. Two free keys add the rest. Both are pasted in **Settings →
+Special today**; with the shared-settings table from the section above in
+place, one of you pastes each key and it works for both. Keep them out of the
+repository's files.
 
-**Special today** (fireworks, bonfires, markets, festivals, special dinners)
-needs only the Gemini key from the section above: Gemini searches Google for
-the town and date, once a day per place. Which models may search depends on
-the key. A free-tier key can search with the Gemini 2.5 Flash models, a few
-hundred times a day at the time of writing; a paid key can with the newer
-models too. The site tries them in that order. If none can, the panel says
-so and the rest still works. Only the town, the date and your three travel
-preferences are sent.
+**1. What is happening around you (fireworks, markets, special dinners).**
+These are found by searching the web. Which route is used depends on your
+keys, and the site picks the best one available:
 
-To also list concerts, games and shows with tickets on sale:
+- *Gemini searching Google.* Used when your Gemini key's plan includes
+  search. A free-plan key usually cannot: Google returns an allowance of 0.
+  A key on a paid plan can (the monthly API credits of a Google AI Pro or
+  Ultra plan cover it: claim them in AI Studio and attach them to the key's
+  project).
+- *Tavily web search, read by Gemini.* The free route. Create an account at
+  tavily.com (no card), copy the API key that starts with `tvly-`, and paste
+  it as the **Web search key**. The free plan gives 1,000 searches a month;
+  the dashboard uses two per place per day. Tavily finds the pages and your
+  free Gemini key reads them, so the Gemini key from the section above is
+  still needed.
+- *Neither.* The section shows "Usually special around now": what Gemini
+  knows to recur in that town at this time of year, marked clearly as **not
+  checked for today**, each with a link to check it.
+
+Only the town, the date and your three travel preferences are sent.
+
+**2. Tickets on sale for today (concerts, games, shows).**
 
 1. Go to developer.ticketmaster.com and create a free account.
 2. Open **My Apps**. An app is created for you; copy its **Consumer Key**.
-3. On the live site, open **Settings → Events near you**, paste the key and
-   press **Save the key**.
+3. Paste it as the **Ticketmaster key**.
 
 The free allowance is 5,000 lookups a day; the dashboard uses one each time
-it opens. With the shared-settings table from the section above in place,
-one of you pastes the key and it works for both. Keep the key out of the
-repository's files.
+it opens.
 
 "Use where I am now" asks the browser for your location. It is used only to
-look up the nearest town, the country's holidays and nearby events; it is
-not saved.
+look up the nearest town, its weather, the country's holidays and nearby
+events; it is not saved.
 
 ## Optional upgrades that use a key
 

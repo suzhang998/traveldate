@@ -146,22 +146,29 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   national rail operator where there is one) and things to do, each opening
   the site with the plan's places and dates filled in. The link formats are
   in `src/lib/bookingLinks.ts`.
-- **Around you today.** A dashboard panel for the day you are living: the
-  city of the trip you are on today (otherwise your home city, or the
-  browser's location if you press "Use where I am now"), whether today or
-  the coming week has a public holiday there, and tonight's concerts, games
-  and shows within 30 km, filterable by kind. Holidays come from Nager.Date
-  (free, no key). **Special today** lists what no free database has:
-  fireworks, bonfires, markets, festivals, light shows, special dinners.
-  Gemini finds them by searching Google (the same key as the planner), once
-  a day per place, kept in the browser; each find shows the page it came
-  from, and on a trip day can be added to today's plan in one tap. It is a
-  searched answer, so it can be wrong: check the source. Events come from Ticketmaster's Discovery API, which needs
-  a free key pasted in Settings → Events near you; it is shared between the
-  two of you through the database like the assistant's key. Ticketmaster
-  lists ticketed events only and mostly covers North America, the UK and
-  Ireland, parts of Europe, Australia and New Zealand; a search link covers
-  the rest. The code is in `src/lib/around.ts`.
+- **Special today.** The section at the top of the dashboard, for the day
+  you are living. It works out where you are (the city of the trip you are
+  on today, otherwise your home city, or the browser's location if you press
+  "Use where I am now") and shows:
+  - *Weather:* today's sky, high and low, rain chance, wind, a line on what
+    to wear, and the next two days. From Open-Meteo, no key.
+  - *Public holidays:* a banner if today is one there, and any in the coming
+    week. From Nager.Date, no key.
+  - *Happening around you:* fireworks, bonfires, markets, festivals, light
+    shows, special dinners. No free database lists these, so they are
+    searched for, once a day per place, by whichever route your keys allow:
+    Gemini searching Google (needs a Gemini key whose plan includes search);
+    otherwise a Tavily web search (free key, 1,000 searches a month) whose
+    results the free Gemini model reads; otherwise "Usually special around
+    now", what Gemini knows to recur there at this time of year, marked as
+    not checked. Each find links to the page it came from, and on a trip day
+    can be added to today's plan in one tap. Searched answers can be wrong:
+    check the source.
+  - *Tickets on sale for today:* concerts, games and shows from Ticketmaster
+    (free key), folded away until opened.
+  The Tavily and Ticketmaster keys are pasted in Settings → Special today and
+  shared between the two of you through the database. The code is in
+  `src/lib/around.ts`.
 - **Company logos.** Booking links, boarding passes, stays and rides show the
   company's own logo: Trip.com, Airbnb, Booking.com, the airline (from the
   flight number), VIA Rail and other operators. Flights and stays have a

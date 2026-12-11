@@ -55,7 +55,10 @@ export function Home() {
       </header>
 
       <div className="grid">
-        {/* While a trip is under way, the day's brief leads the page. */}
+        {/* Special today: the weather where you are, and what is happening around you. */}
+        <AroundToday />
+
+        {/* While a trip is under way, the day's brief follows. */}
         <TodayWidget show="active" />
 
         {/* Next trip */}
@@ -165,9 +168,6 @@ export function Home() {
           <p className="count-label">{t.spots === 1 ? 'Place' : 'Places'} visited</p>
           <p className="count-note">{wishes ? `${wishes} more on the wish list` : 'ticked off the list'}</p>
         </section>
-
-        {/* What is special about today where you are: a public holiday, and what's on nearby. */}
-        <AroundToday />
 
         {/* Before a trip, a preview of its days sits under the counters. */}
         <TodayWidget show="preview" />

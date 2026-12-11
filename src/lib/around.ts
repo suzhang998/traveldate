@@ -1,5 +1,5 @@
 import type { Moment, Settings, SpotKind } from './types'
-import { searchedAnswer, type AiSource } from './ai'
+import { NoSearch, askJson, searchedAnswer, type AiSource } from './ai'
 import { countryCodeAt } from './places'
 import { addDays, todayStr } from './util'
 
@@ -12,8 +12,11 @@ import { addDays, todayStr } from './util'
  * - Holidays: Nager.Date, free with no key.
  * - Special things: fireworks, bonfires, markets, festivals, special dinners and the like are in
  *   no free database, so Gemini is asked to search Google for them (the assistant's key from
- *   Settings). It is asked once a day per place and the answer is kept in this browser. Only the
- *   town, the date and your three travel preferences are sent.
+ *   Settings). A free Gemini key may not search, so there is a second route: Tavily, a web search
+ *   with a free monthly allowance, finds the pages and the free Gemini model reads them. If neither
+ *   is possible, what usually happens there at this time of year is shown, marked as unchecked.
+ *   One look a day per place, kept in this browser. Only the town, the date and your three travel
+ *   preferences are sent.
  * - Events: Ticketmaster's Discovery API (concerts, sports, theatre, family shows). It needs a
  *   free key, pasted in Settings and shared between the two of you like the assistant's key.
  *   Its coverage is North America, the UK and Ireland, much of Europe, Australia and New Zealand.
@@ -31,6 +34,23 @@ export const setEventsKey = (key: string) => {
   try {
     if (key.trim()) window.localStorage.setItem(KEY, key.trim())
     else window.localStorage.removeItem(KEY)
+  } catch {
+    /* storage off */
+  }
+}
+
+const SEARCH_KEY = 'events:search-key'
+export const getSearchKey = () => {
+  try {
+    return window.localStorage.getItem(SEARCH_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+export const setSearchKey = (key: string) => {
+  try {
+    if (key.trim()) window.localStorage.setItem(SEARCH_KEY, key.trim())
+    else window.localStorage.removeItem(SEARCH_KEY)
   } catch {
     /* storage off */
   }
@@ -263,6 +283,15 @@ export interface SpecialDay {
   /** Google's own "search suggestions" strip, which its terms ask to be shown beside a searched answer. */
   suggestions: string
   at: number
+  /**
+   * False when Google Search could not be used: the list is then what Gemini remembers as usual
+   * for this place and time of year, NOT checked against today. `why` says why search was out.
+   */
+  checked?: boolean
+  why?: string
+  notInPlan?: boolean
+  /** How a checked list was found: Gemini searching Google, or a Tavily web search read by Gemini. */
+  via?: 'google' | 'web'
 }
 
 const clean = (t: string) => t.replace(/\*\*|__|`/g, '').replace(/\[\d+(?:,\s*\d+)*\]/g, '').trim()
@@ -287,6 +316,82 @@ export function readSpecials(text: string, sources: AiSource[], supports: { text
   return out.slice(0, 10)
 }
 
+/**
+ * Without search, Gemini cannot know what is on today. It can still say what is USUALLY special in
+ * a place around a date (a Christmas market that runs every December, an annual festival), which
+ * is worth showing as long as it is labelled as unchecked.
+ */
+async function usualAround(place: string, day: string, likes: string): Promise<Special[]> {
+  const data = await askJson(
+    `You suggest things that are usually special in a place at a given time of year, from what you know, for a couple's private travel website. You cannot search, so you do not know what is actually on today: only include well-known recurring things (annual festivals, seasonal markets, holiday traditions, regular fireworks or bonfires, light shows, well-known seasonal dinners or food traditions) that normally take place around this date in this place. If you are not confident a thing recurs around this date, leave it out. An empty list is a fine answer.`,
+    `Place: ${place}. Date: ${day}.${likes ? ` Their tastes, for ordering: ${likes}.` : ''}\nAnswer as JSON: {"items": [{"kind": one of fireworks, bonfire, festival, market, lights, parade, food, music, sports, culture, family, other; "name": string; "when": the usual season or dates, e.g. "Late November to 23 December"; "where": venue or area; "why": at most 15 words}]}, at most 8 items.`,
+    { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { kind: { type: 'STRING' }, name: { type: 'STRING' }, when: { type: 'STRING' }, where: { type: 'STRING' }, why: { type: 'STRING' } }, required: ['kind', 'name', 'when', 'where', 'why'] } } }, required: ['items'] },
+  )
+  const list = Array.isArray(data?.items) ? (data!.items as Record<string, unknown>[]) : []
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  return list
+    .filter((i) => text(i?.name))
+    .slice(0, 8)
+    .map((i) => ({ kind: (Object.keys(SPECIAL_KINDS) as SpecialKind[]).find((k) => text(i.kind).toLowerCase().includes(k)) ?? 'other', name: text(i.name).slice(0, 90), when: text(i.when).slice(0, 50), where: text(i.where).slice(0, 80), why: text(i.why).slice(0, 160) }))
+}
+
+interface WebHit {
+  title: string
+  url: string
+  content: string
+}
+
+export class SearchError extends Error {}
+
+/** One Tavily web search. A basic search costs one of the 1,000 free credits a month. */
+export async function webSearch(query: string, key: string, max = 6): Promise<WebHit[]> {
+  let res: Response
+  try {
+    res = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ query, search_depth: 'basic', max_results: max, include_answer: false }) })
+  } catch {
+    throw new SearchError('Tavily can’t be reached from this browser.')
+  }
+  if (res.status === 401 || res.status === 403) throw new SearchError('Tavily did not accept the key. Check it in Settings.')
+  if (res.status === 429 || res.status === 432 || res.status === 433) throw new SearchError('This month’s free Tavily searches are used up.')
+  if (!res.ok) throw new SearchError(`Tavily answered with error ${res.status}.`)
+  const rows = ((await res.json())?.results ?? []) as { title?: string; url?: string; content?: string }[]
+  return rows.filter((r) => r.url && r.title).map((r) => ({ title: String(r.title).slice(0, 120), url: String(r.url), content: String(r.content ?? '').replace(/\s+/g, ' ').slice(0, 700) }))
+}
+
+/** Tavily finds the pages; the free Gemini model reads them and picks out what is on today. */
+async function fromTheWeb(place: string, day: string, likes: string, key: string): Promise<{ items: Special[]; sources: AiSource[] }> {
+  const month = day.split(' ').slice(2).join(' ') // "December 2026"
+  const found = await Promise.all([webSearch(`${place} events ${day}`, key), webSearch(`${place} ${month} what's on this week: festival, market, fireworks, lights, special dinner`, key)])
+  const seen = new Set<string>()
+  const hits = found.flat().filter((h) => !seen.has(h.url) && seen.add(h.url)).slice(0, 10)
+  if (!hits.length) return { items: [], sources: [] }
+  const data = await askJson(
+    `You pick out special things happening on one particular day from web search results, for a couple's private travel website. Use only what the results say. Include a thing only if a result supports that it takes place on the given day or runs through it; when a result gives a date range, check the day falls inside it. Never add anything from your own knowledge. An empty list is a fine answer.`,
+    `Place: ${place}. Day: ${day}.${likes ? ` Their tastes, for ordering the list: ${likes}.` : ''}
+
+Look for anything out of the ordinary: fireworks, bonfires, festivals, seasonal and Christmas markets, light shows, parades, special or themed dinners and holiday brunches, concerts, sports games, one-off cultural or family events.
+
+SEARCH RESULTS
+${hits.map((h, i) => `[${i + 1}] ${h.title}\n${h.url}\n${h.content}`).join('\n\n')}
+
+Answer as JSON: {"items": [{"kind": one of fireworks, bonfire, festival, market, lights, parade, food, music, sports, culture, family, other; "name": string; "when": the time or hours on that day, e.g. "19:30", "11:00 to 21:00", or "All day" if the result gives none; "where": venue or area; "why": at most 15 words; "source": the number of the result it comes from}]}, most special first, at most 10.`,
+    { type: 'OBJECT', properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', properties: { kind: { type: 'STRING' }, name: { type: 'STRING' }, when: { type: 'STRING' }, where: { type: 'STRING' }, why: { type: 'STRING' }, source: { type: 'INTEGER' } }, required: ['kind', 'name', 'when', 'where', 'why', 'source'] } } }, required: ['items'] },
+  )
+  const list = Array.isArray(data?.items) ? (data!.items as Record<string, unknown>[]) : []
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  const used = new Set<number>()
+  const items: Special[] = list
+    .filter((i) => text(i?.name))
+    .slice(0, 10)
+    .map((i) => {
+      const n = Number(i.source) - 1
+      const hit = hits[n]
+      if (hit) used.add(n)
+      return { kind: (Object.keys(SPECIAL_KINDS) as SpecialKind[]).find((k) => text(i.kind).toLowerCase().includes(k)) ?? 'other', name: text(i.name).slice(0, 90), when: text(i.when).slice(0, 40), where: text(i.where).slice(0, 80), why: text(i.why).slice(0, 160), ...(hit ? { source: { title: hit.title, url: hit.url } } : {}) }
+    })
+  return { items, sources: [...used].sort().map((n) => ({ title: new URL(hits[n].url).hostname.replace(/^www\./, ''), url: hits[n].url })) }
+}
+
 const cacheKey = (spot: Spot, today: string) => `around:special:${today}:${spot.lat.toFixed(1)},${spot.lng.toFixed(1)}`
 
 /** What was already found today for this place, if anything. */
@@ -299,7 +404,7 @@ export function keptSpecials(spot: Spot, today = todayStr()): SpecialDay | null 
 }
 
 /** Asks Gemini to search for what is special today near a place, and keeps the answer for the day. */
-export async function findSpecials(spot: Spot, prefs: string[], today = todayStr()): Promise<SpecialDay> {
+export async function findSpecials(spot: Spot, prefs: string[], searchKey = '', today = todayStr()): Promise<SpecialDay> {
   const day = new Date(`${today}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const place = `${spot.name}${spot.country ? `, ${spot.country}` : ''}`
   const likes = prefs.filter((p) => p.trim()).join('; ')
@@ -314,17 +419,65 @@ KIND | NAME | TIME | PLACE | WHY IT IS SPECIAL
 - TIME is like "19:30", "From 17:00", "11:00 to 22:00" or "All day".
 - PLACE is the venue or area. WHY IT IS SPECIAL is at most 15 words.
 If you find nothing for today, answer exactly: NONE`
-  const answer = await searchedAnswer(prompt)
-  const found: SpecialDay = { items: /^\s*NONE\s*$/i.test(answer.text) ? [] : readSpecials(answer.text, answer.sources, answer.supports), sources: answer.sources.filter((s) => s.url).slice(0, 8), suggestions: answer.suggestions, at: Date.now() }
-  try {
-    // One day's answer per place is kept; older days are cleared out.
-    for (let i = window.localStorage.length - 1; i >= 0; i--) {
-      const k = window.localStorage.key(i)
-      if (k?.startsWith('around:special:') && !k.startsWith(`around:special:${today}:`)) window.localStorage.removeItem(k)
+  const keep = (found: SpecialDay) => {
+    try {
+      // One day's answer per place is kept; older days are cleared out.
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const k = window.localStorage.key(i)
+        if (k?.startsWith('around:special:') && !k.startsWith(`around:special:${today}:`)) window.localStorage.removeItem(k)
+      }
+      window.localStorage.setItem(cacheKey(spot, today), JSON.stringify(found))
+    } catch {
+      /* storage full or off */
     }
-    window.localStorage.setItem(cacheKey(spot, today), JSON.stringify(found))
-  } catch {
-    /* storage full or off */
+    return found
   }
-  return found
+
+  let answer: Awaited<ReturnType<typeof searchedAnswer>> | null = null
+  let why = ''
+  let notInPlan = false
+  // A key that could not search earlier today is not asked again, which would only waste a few seconds.
+  const flag = `around:no-google:${today}`
+  let skipGoogle = false
+  try {
+    skipGoogle = window.sessionStorage.getItem(flag) === '1'
+  } catch {
+    /* storage off */
+  }
+  if (!skipGoogle || !searchKey) {
+    try {
+      answer = await searchedAnswer(prompt)
+    } catch (e) {
+      if (!(e instanceof NoSearch)) throw e
+      why = e.message
+      notInPlan = e.notInPlan
+      try {
+        window.sessionStorage.setItem(flag, '1')
+      } catch {
+        /* storage off */
+      }
+    }
+  }
+  if (!answer) {
+    // Second route: a Tavily web search, read by the free Gemini model.
+    if (searchKey) {
+      try {
+        const web = await fromTheWeb(place, day, likes, searchKey)
+        return keep({ items: web.items, sources: web.sources, suggestions: '', at: Date.now(), checked: true, via: 'web' })
+      } catch (e) {
+        if (!(e instanceof SearchError)) throw e
+        why = e.message
+      }
+    }
+    // Last resort: what is usual here at this time of year, clearly marked as unchecked.
+    const usual = await usualAround(place, day, likes)
+    return keep({ items: usual, sources: [], suggestions: '', at: Date.now(), checked: false, why, notInPlan })
+  }
+  const found: SpecialDay = { items: /^\s*NONE\s*$/i.test(answer.text) ? [] : readSpecials(answer.text, answer.sources, answer.supports), sources: answer.sources.filter((s) => s.url).slice(0, 8), suggestions: answer.suggestions, at: Date.now(), checked: true, via: 'google' }
+  return keep(found)
+}
+
+/** Checks a Tavily key with one small search (one credit), which also proves the browser may call it. */
+export async function testSearchKey(key: string): Promise<void> {
+  await webSearch('events today', key, 1)
 }

@@ -85,6 +85,16 @@ export interface AiTurn {
 }
 
 export class AiError extends Error {}
+/** Google Search could not be used with this key: not in its plan, or its search allowance is spent. */
+export class NoSearch extends AiError {
+  constructor(
+    message: string,
+    /** True when the key's plan has no search at all, false when today's allowance is merely used up. */
+    public notInPlan: boolean,
+  ) {
+    super(message)
+  }
+}
 
 /** Google's own error sentence, quoted after ours so the exact state of the key is visible. */
 const googleSaid = (body: string): string => {
@@ -102,7 +112,9 @@ const explain = (status: number, body: string): string => {
   if (status === 402) return `Google says this key’s project is on prepaid billing with no credit (error 402), so it is not using the free tier. In Google AI Studio, create a new key in a new project that has no billing account, then replace the key in Settings.${googleSaid(body)}`
   if (status === 403 && /free tier/i.test(body)) return 'Google says the free tier is not available for this key’s project (403). In Google AI Studio, create a new key in a new project, then replace the key in Settings.'
   if (status === 403) return 'Google refused the request (403). The key may be blocked or restricted, or the Gemini API is not enabled for it.'
-  if (status === 429) return 'The free allowance for this key is used up for now. Wait a minute and try again; the daily limit resets overnight.'
+  // "limit: 0" is Google's way of saying this feature or model is not part of the key's plan at all.
+  if (status === 429 && /limit:\s*0\b/i.test(body)) return `This is not included in this key’s plan (Google reports an allowance of 0 for it).${googleSaid(body)}`
+  if (status === 429) return `The allowance for this key is used up for now. Wait a minute and try again; the daily limit resets overnight.${googleSaid(body)}`
   if (status >= 500) return 'Gemini is having trouble right now. Try again in a moment.'
   return `Gemini answered with error ${status}.${googleSaid(body)}`
 }
@@ -470,6 +482,7 @@ export async function searchedAnswer(prompt: string): Promise<{ text: string; so
   }
   if (!models.length) throw new AiError('This key has no Gemini text model available.')
   let last = ''
+  let spent = false // some model said its allowance is used up, as opposed to having none
   for (const model of models) {
     const stop = new AbortController()
     const timer = window.setTimeout(() => stop.abort(), 60000)
@@ -493,12 +506,20 @@ export async function searchedAnswer(prompt: string): Promise<{ text: string; so
       write(`${MODEL}:search`, model)
       return { text, sources, supports, suggestions: str(meta.searchEntryPoint?.renderedContent), model }
     }
-    last = explain(res.status, await res.text().catch(() => ''))
-    if (res.status === 402 || (res.status === 400 && /API key/i.test(last))) break // the key or its project, not the model
+    const detail = await res.text().catch(() => '')
+    last = explain(res.status, detail)
+    if (res.status === 429 && !/limit:\s*0\b/i.test(detail)) spent = true
+    if (res.status === 402 || (res.status === 400 && /API key/i.test(last))) throw new AiError(last) // the key or its project, not the model
   }
   if (saved) {
     write(`${MODEL}:search`, '')
     return searchedAnswer(prompt)
   }
-  throw new AiError(`Searching is not available with this key right now. ${last}`)
+  throw new NoSearch(spent ? `Today’s Google Search allowance for this key is used up. ${last}` : `Google Search is not available with this key (tried ${models.join(', ')}). ${last}`, !spent)
+}
+
+/** One plain question to the fast model, answered as JSON. For small jobs outside the planning chat. */
+export async function askJson(system: string, prompt: string, schema: unknown): Promise<Record<string, unknown> | null> {
+  const { text } = await call('chat', system, [{ role: 'user', parts: [{ text: prompt }] }], schema, 0.4)
+  return unwrap(text)
 }
