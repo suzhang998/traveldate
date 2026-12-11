@@ -36,6 +36,22 @@ export const setAiKey = (key: string) => {
 }
 export const getAiModel = () => read(MODEL)
 
+/** Three things the two of you like in a trip, typed above the chat and kept in this browser. */
+export const PREF_QUESTIONS = [
+  { label: 'What do you love on a trip?', hint: 'Street food, viewpoints, Christmas markets' },
+  { label: 'What pace suits you?', hint: 'Slow mornings, one big thing a day' },
+  { label: 'Anything to keep in mind?', hint: 'Mid-range budget, no long hikes' },
+]
+export function getAiPrefs(): string[] {
+  try {
+    const list = JSON.parse(read('ai:prefs') || '[]')
+    return PREF_QUESTIONS.map((_, i) => (typeof list[i] === 'string' ? list[i] : ''))
+  } catch {
+    return PREF_QUESTIONS.map(() => '')
+  }
+}
+export const setAiPrefs = (prefs: string[]) => write('ai:prefs', prefs.some((p) => p.trim()) ? JSON.stringify(prefs.map((p) => p.trim().slice(0, 140))) : '')
+
 export interface AiPlace {
   name: string
   kind: SpotKind
@@ -96,6 +112,7 @@ const SCHEMA = {
   type: 'OBJECT',
   properties: {
     reply: { type: 'STRING' },
+    suggestions: { type: 'ARRAY', items: { type: 'STRING' } },
     plan: {
       type: 'OBJECT',
       nullable: true,
@@ -124,28 +141,41 @@ const SCHEMA = {
       required: ['title', 'start_date', 'cities'],
     },
   },
-  required: ['reply', 'plan'],
+  required: ['reply', 'suggestions', 'plan'],
 }
 
-const rules = (facts: string) => `You are the trip-planning assistant inside a couple's private travel website. You help them plan a trip by chatting, and you fill in the site's planner for them.
+const rules = (facts: string, prefs: string[]) => `You are the trip-planning assistant inside a couple's private travel website. You plan a trip with them by chatting, the way a friend who knows travel would: back and forth, a little at a time.
 
 ${facts}
 
-Always answer with one JSON object and nothing else: {"reply": string, "plan": object or null}.
-- "reply" is what you say to them: short, warm, plain text, no markdown. Say what you planned or changed and ask one question if something important is missing (dates, how many days, where from).
-- "plan" is the WHOLE plan as it should now stand in the planner, or null if you are only answering a question and nothing should change. When they ask for a change, return the full updated plan, not just the difference.
+${
+  prefs.some((p) => p.trim())
+    ? `THEIR TRAVEL PREFERENCES, in their own words. Treat these as given: plan around them without asking again, and let it show in what you choose (say so briefly, e.g. "since you like slow mornings...").\n${PREF_QUESTIONS.map((q, i) => (prefs[i]?.trim() ? `- ${q.label} ${prefs[i].trim()}` : '')).filter(Boolean).join('\n')}`
+    : 'They have not filled in their travel preferences yet. Early in the chat, ask what they enjoy on a trip.'
+}
+
+HOW TO CHAT
+- This is a conversation, not a report. Keep every reply to one to three short sentences of plain text, no markdown, no lists.
+- Ask ONE question at a time and wait for the answer. Before you plan you need to know: where (or what kind of place), roughly when, and how many days. Ask about whatever is missing, one thing per message. If they say "you choose" or "surprise me", choose and move on.
+- React to what they just said before asking the next thing. Be warm and specific, never generic.
+- Once you know where, when and how long, propose the plan. Then ask what they would change, and when they ask for a change, make it and say what changed.
+
+Always answer with one JSON object and nothing else: {"reply": string, "suggestions": string[], "plan": object or null}.
+- "reply" is what you say to them, following HOW TO CHAT.
+- "suggestions" is two to four short answers they might tap in reply to your message, each at most five words, written as they would say them (e.g. "Late May", "About a week", "You choose", "Looks good"). Fit them to the question you just asked.
+- "plan" is null while you are still asking questions or only answering one. When you propose or change the plan, it is the WHOLE plan as it should now stand, not just the difference.
 - plan.title: a short name for the trip. plan.start_date: YYYY-MM-DD if they gave or implied a date, otherwise "".
 - plan.cities: the cities where they sleep, in travel order. Use the city's common English name and its country. "nights" is how many nights they sleep there (the last city too). "arrive_by" is how they get there from the previous city: one of ${MODES.join(', ')}; use "flight" for the first city if they fly in. "stay" is a specific hotel suggestion only if they asked for one, otherwise "".
-- plan.cities[].places: real, specific places to visit, eat or do, 2 to 4 per full day, grouped sensibly by area. "kind" is one of ${KINDS.join(', ')}. "day" is the day of the stay in that city (1 = the day they arrive, up to nights + 1), or 0 for no particular day. A day trip to somewhere nearby is a place, not a new city. "note" is one short practical line (why go, when, book ahead), or "".
+- plan.cities[].places: real, specific places to visit, eat or do, 2 to 4 per full day, grouped sensibly by area and chosen to fit their preferences. "kind" is one of ${KINDS.join(', ')}. "day" is the day of the stay in that city (1 = the day they arrive, up to nights + 1), or 0 for no particular day. A day trip to somewhere nearby is a place, not a new city. "note" is one short practical line (why go, when, book ahead), or "".
 - Only suggest real places you are confident exist. Do not invent opening hours, prices or bookings.`
 
-function parse(text: string): { reply: string; plan: AiPlan | null } {
+function parse(text: string): { reply: string; suggestions: string[]; plan: AiPlan | null } {
   const raw = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
-  let data: { reply?: unknown; plan?: unknown }
+  let data: { reply?: unknown; suggestions?: unknown; plan?: unknown }
   try {
     data = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
   } catch {
-    return { reply: text.trim(), plan: null } // it answered in plain words; show them as they are
+    return { reply: text.trim(), suggestions: [], plan: null } // it answered in plain words; show them as they are
   }
   const p = data.plan as { title?: unknown; start_date?: unknown; cities?: unknown } | null | undefined
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -166,6 +196,7 @@ function parse(text: string): { reply: string; plan: AiPlan | null } {
         }))
     : []
   return {
+    suggestions: (Array.isArray(data.suggestions) ? data.suggestions : []).map(str).filter((t) => t && t.length <= 40).slice(0, 4),
     reply: str(data.reply) || (cities.length ? 'Here is a plan.' : 'I did not get an answer I could use. Try asking again.'),
     plan: cities.length ? { title: str(p?.title), start_date: /^\d{4}-\d{2}-\d{2}$/.test(str(p?.start_date)) ? str(p?.start_date) : '', cities } : null,
   }
@@ -173,10 +204,11 @@ function parse(text: string): { reply: string; plan: AiPlan | null } {
 
 /**
  * One turn of the planning chat. `history` is the conversation so far, ending with the newest
- * user message; `facts` is today's date, home city and the like; `current` is the plan now in
- * the planner, so "make it two nights in Porto" has something to change.
+ * user message; `facts` is today's date, home city and the like; `prefs` are their three travel
+ * preferences; `current` is the plan last proposed, so "make it two nights in Porto" has
+ * something to change.
  */
-export async function askPlanner(history: AiTurn[], facts: string, current: AiPlan | null): Promise<{ reply: string; plan: AiPlan | null; model: string }> {
+export async function askPlanner(history: AiTurn[], facts: string, prefs: string[], current: AiPlan | null): Promise<{ reply: string; suggestions: string[]; plan: AiPlan | null; model: string }> {
   const key = getAiKey()
   if (!key) throw new AiError('No Gemini API key yet. Add one in Settings.')
   const saved = getAiModel()
@@ -185,9 +217,9 @@ export async function askPlanner(history: AiTurn[], facts: string, current: AiPl
 
   const contents = history.map((t, i) => ({
     role: t.role,
-    parts: [{ text: t.text }, ...(i === history.length - 1 ? [{ text: `PLAN CURRENTLY IN THE PLANNER: ${current ? JSON.stringify(current) : 'empty'}` }] : [])],
+    parts: [{ text: t.text }, ...(i === history.length - 1 ? [{ text: `THE PLAN AS IT STANDS: ${current ? JSON.stringify(current) : 'none yet'}` }] : [])],
   }))
-  const body = (schema: boolean) => JSON.stringify({ systemInstruction: { parts: [{ text: rules(facts) }] }, contents, generationConfig: { responseMimeType: 'application/json', ...(schema ? { responseSchema: SCHEMA } : {}), temperature: 0.6 } })
+  const body = (schema: boolean) => JSON.stringify({ systemInstruction: { parts: [{ text: rules(facts, prefs) }] }, contents, generationConfig: { responseMimeType: 'application/json', ...(schema ? { responseSchema: SCHEMA } : {}), temperature: 0.7 } })
 
   let last = ''
   for (const model of models) {
@@ -209,7 +241,7 @@ export async function askPlanner(history: AiTurn[], facts: string, current: AiPl
   // The remembered model has gone away or run out: forget it and try again with whatever the key offers now.
   if (saved) {
     write(MODEL, '')
-    return askPlanner(history, facts, current)
+    return askPlanner(history, facts, prefs, current)
   }
   throw new AiError(last || 'Gemini could not be reached.')
 }

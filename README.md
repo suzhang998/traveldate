@@ -155,10 +155,16 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   service (DuckDuckGo's as a fallback). Only the company's web address is
   sent. Where no icon is found, the company's initial shows instead. Names
   and airline codes are matched in `src/lib/brands.ts`.
-- **Use AI to plan.** The Planner has a chat that runs on Google's Gemini
-  free tier. Describe the trip and it proposes cities, nights and places by
-  day; "Put it in the planner" fills the form, and you can keep asking for
-  changes. The key is pasted in Settings and stays in that browser; see
+- **Use AI to plan.** The Planner has two ways to plan, one shown at a time:
+  "Use AI to plan" and "Plan by hand". The AI side is a chat on Google's
+  Gemini free tier. Above it you fill in three travel preferences (what you
+  love, your pace, anything to keep in mind); they are sent with every
+  message so the plan fits your style. The assistant asks one thing at a
+  time, offers quick replies to tap, and when it knows where, when and how
+  long, a plan card appears with the route map, dates and each city's places
+  by day. Keep chatting to change it, then "Create this trip" saves it as a
+  trip, or "Edit by hand first" moves it into the manual planner. The key is
+  pasted in Settings and stays in that browser, as do the preferences; see
   `DEPLOY.md` for the setup and why the key must not go in the repository.
   The prompt and the reply format are in `src/lib/ai.ts`.
 - **Hotel pictures from Google.** With `VITE_GOOGLE_MAPS_KEY` set (see
@@ -301,6 +307,7 @@ src/
     advice.ts           what to wear and what to carry, from weather and journeys
     bookingLinks.ts     booking-site links filled in with a plan's cities and dates
     ai.ts               the Gemini planning assistant (key kept in the browser)
+    aiPlan.ts           turns the assistant's plan into dated cities and a trip
     brands.ts           which company a booking belongs to, for its logo
     googlePlaces.ts     hotel pictures from Google Places (optional key)
   components/

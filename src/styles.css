@@ -634,24 +634,87 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
 .ai-help { font-size: 0.86rem; line-height: 1.45; color: var(--ink-2); }
 
 /* ───────── Planning chat ───────── */
-.aichat { display: grid; gap: 0.8rem; margin-bottom: 16px; padding: 1.2rem; border-radius: var(--r-lg); background: var(--ink); color: #fff; }
-.aichat.is-off { background: var(--card); color: var(--ink); }
-.aichat.is-off a { font-weight: 700; color: var(--violet); }
-.aichat-log { display: grid; align-content: start; gap: 0.6rem; max-height: 22rem; overflow-y: auto; padding-right: 0.3rem; }
-.aichat-empty { display: grid; gap: 0.8rem; }
-.aichat-empty p { max-width: 44rem; font-weight: 550; opacity: 0.92; }
-.aichat-empty ul { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.aichat-empty .chip-btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.45); }
-.aichat-msg { max-width: min(46rem, 88%); padding: 0.7rem 0.95rem; border-radius: 18px; font-weight: 550; line-height: 1.45; white-space: pre-wrap; }
-.aichat-msg.is-user { justify-self: end; background: var(--sun); color: var(--ink); border-bottom-right-radius: 6px; }
-.aichat-msg.is-model { justify-self: start; background: #fff; color: var(--ink); border-bottom-left-radius: 6px; }
-.aichat-msg.is-wait { opacity: 0.75; }
-.aichat-plan { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 2px dotted var(--line); white-space: normal; }
-.aichat-plan span { flex: 1 1 14rem; font-size: 0.86rem; font-weight: 650; color: var(--ink-2); }
+.planpage [hidden] { display: none !important; }
+.planmode { background: var(--card); box-shadow: inset 0 0 0 2px var(--line); }
+.aiplan { display: grid; gap: 16px; }
+.aichat-off { padding: 1.4rem 1.5rem; border-radius: var(--r-lg); background: var(--card); color: var(--ink); }
+.aichat-off h2 { font-size: 1.3rem; font-weight: 800; margin-bottom: 0.4rem; }
+.aichat-off p { max-width: 44rem; line-height: 1.5; }
+.aichat-off a { font-weight: 700; color: var(--violet); }
+
+/* Three preferences above the chat */
+.aiprefs { display: grid; gap: 0.9rem; padding: 1.2rem 1.3rem 1.3rem; border-radius: var(--r-lg); background: var(--card); color: var(--ink); }
+.aiprefs-head h2 { font-size: 1.25rem; font-weight: 800; font-stretch: 88%; }
+.aiprefs-head p { font-size: 0.9rem; font-weight: 550; color: var(--ink-2); }
+.aiprefs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.aipref { display: grid; gap: 0.4rem; padding: 0.8rem 0.9rem 0.9rem; border-radius: var(--r-md); background: var(--c-soft); }
+.aipref span { font-size: 0.88rem; font-weight: 750; color: var(--ink); }
+.aipref input { width: 100%; min-width: 0; padding: 0.55rem 0.75rem; border: 2px solid transparent; border-radius: var(--r-sm); background: #fff; color: var(--ink); font-weight: 600; }
+.aipref input:focus-visible { outline: none; border-color: var(--ink); }
+.aipref input::placeholder, .aichat-form input::placeholder { color: #8c88b3; opacity: 1; }
+
+/* The conversation */
+.aichat { display: grid; gap: 0.7rem; padding: 1rem; border-radius: var(--r-lg); background: var(--card); color: var(--ink); }
+.aichat-log { display: grid; align-content: start; gap: 0.75rem; min-height: 15rem; max-height: min(26rem, 55vh); overflow-y: auto; padding: 1rem; border-radius: var(--r-md); background: var(--paper); }
+.bubble-row { display: flex; align-items: flex-start; gap: 0.5rem; max-width: min(40rem, 90%); }
+.bubble-row.is-user { margin-left: auto; flex-direction: row-reverse; }
+.bubble-who { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--violet); color: #fff; }
+.bubble-stack { display: grid; gap: 0.3rem; min-width: 0; }
+.bubble { padding: 0.65rem 0.95rem; border-radius: 18px; font-weight: 550; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.is-model .bubble { background: #fff; color: var(--ink); border-bottom-left-radius: 5px; }
+.is-user .bubble { background: var(--ink); color: #fff; border-bottom-right-radius: 5px; }
+.bubble-plan { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; font-size: 0.8rem; font-weight: 650; color: var(--ink-2); padding-left: 0.3rem; }
+.bubble-typing { display: inline-flex; gap: 5px; padding: 0.9rem 1rem; }
+.bubble-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-2); animation: typing 1.1s infinite ease-in-out; }
+.bubble-typing i:nth-child(2) { animation-delay: 0.15s; }
+.bubble-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-5px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bubble-typing i { animation: none; } }
+.aichat-taps { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0 0.2rem; }
+.aichat-taps button { padding: 0.4rem 0.9rem; border: 2px solid var(--violet); border-radius: 999px; background: #fff; color: var(--ink); font-size: 0.9rem; font-weight: 700; }
+.aichat-taps button:hover { background: var(--violet-soft); }
 .aichat-form { display: flex; gap: 0.5rem; }
-.aichat-form input { flex: 1; min-width: 0; padding: 0.7rem 1rem; border: 0; border-radius: 999px; font-weight: 600; }
-.aichat .form-error { background: #fff; padding: 0.5rem 0.8rem; border-radius: 12px; }
-.aichat-note { font-size: 0.76rem; font-weight: 500; opacity: 0.75; max-width: 60rem; }
+.aichat-form input { flex: 1; min-width: 0; padding: 0.75rem 1.1rem; border: 2px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-weight: 600; }
+.aichat-form input:focus-visible { outline: none; border-color: var(--ink); }
+.aichat-error { margin: 0 0.2rem; }
+.aichat-note { font-size: 0.76rem; font-weight: 500; line-height: 1.45; color: var(--ink-2); padding: 0 0.3rem; }
+.aichat-reset { margin-left: 0.5rem; padding: 0; border: 0; background: none; font-size: inherit; font-weight: 750; color: var(--ink); text-decoration: underline; }
+
+/* The plan the chat arrives at */
+.plancard { display: grid; gap: 1.2rem; padding: 1.3rem; border-radius: var(--r-lg); background: var(--card); color: var(--ink); }
+.plancard-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem; align-items: stretch; }
+.plancard-title { display: grid; align-content: start; gap: 0.3rem; }
+.plancard-kicker { justify-self: start; padding: 0.15rem 0.7rem; border-radius: 999px; background: var(--sun); font-size: 0.8rem; font-weight: 750; }
+.plancard-title h3 { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 800; font-stretch: 80%; line-height: 1.02; letter-spacing: -0.02em; margin-top: 0.3rem; }
+.plancard-sum { font-weight: 650; color: var(--ink-2); }
+.plancard-date { display: grid; gap: 0.25rem; margin-top: 0.7rem; max-width: 13rem; }
+.plancard-date span { font-size: 0.82rem; font-weight: 700; }
+.plancard-date input { padding: 0.5rem 0.7rem; border: 2px solid var(--line); border-radius: var(--r-sm); background: #fff; color: var(--ink); }
+.plancard-range { font-weight: 750; }
+.plancard-map { position: relative; min-height: 17rem; border-radius: var(--r-md); overflow: hidden; background: #3d95ff; display: grid; }
+.plancard-map .mapcard-empty { place-self: center; color: #fff; }
+.plancard-cities { display: grid; gap: 12px; }
+.plancity { padding: 1rem 1.1rem 1.1rem; border-radius: var(--r-md); background: var(--paper); }
+.plancity-head { display: flex; align-items: center; gap: 0.8rem; }
+.plancity-head h4 { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; font-size: 1.25rem; font-weight: 800; }
+.plancity-head h4 span { font-size: 0.84rem; font-weight: 700; color: #0b6b55; }
+.plancity-head p { font-size: 0.88rem; font-weight: 600; color: var(--ink-2); }
+.plandays { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 0.9rem; }
+.planday { padding: 0.8rem 0.9rem; border-radius: 14px; background: #fff; }
+.planday h5 { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; font-size: 0.98rem; font-weight: 800; margin-bottom: 0.5rem; }
+.planday h5 span { padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--sun); font-size: 0.72rem; font-weight: 750; white-space: nowrap; }
+.planday ul { display: grid; gap: 0.5rem; }
+.planday li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.55rem; align-items: start; }
+.plandot { width: 10px; height: 10px; margin-top: 0.4rem; border-radius: 50%; }
+.planday strong { display: block; font-size: 0.92rem; font-weight: 700; line-height: 1.3; }
+.planday em { display: block; font-size: 0.8rem; font-style: normal; font-weight: 500; color: var(--ink-2); line-height: 1.35; }
+.plancard-note { font-size: 0.86rem; font-weight: 600; color: var(--ink-2); }
+.plancard-foot { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .aiprefs-grid, .plancard-head { grid-template-columns: minmax(0, 1fr); }
+  .plancard-map { min-height: 12rem; }
+  .bubble-row { max-width: 96%; }
+}
 
 /* Company logos: each company's own site icon, on a white tile so it reads on any colour */
 .logo { flex: none; display: inline-block; border-radius: 6px; background: #fff; object-fit: contain; vertical-align: -0.22em; }

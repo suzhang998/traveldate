@@ -166,7 +166,9 @@ free tier, called from your browser.
 2. On the live site, open **Settings → Planning assistant**, paste the key
    and press **Save the key**. It checks the key and tells you which model it
    will use.
-3. Open **Planner → Use AI to plan** and start typing.
+3. Open **Planner → Use AI to plan**, fill in your three travel preferences,
+   and start chatting. When the plan card looks right, press **Create this
+   trip**.
 
 Each of you pastes the key once on each device. It is kept in that browser
 only: not in the repository, not in the page's code, not in the database.
