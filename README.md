@@ -157,17 +157,24 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   and airline codes are matched in `src/lib/brands.ts`.
 - **Use AI to plan.** The Planner has two ways to plan, one shown at a time:
   "Use AI to plan" and "Plan by hand". The AI side is a chat on Google's
-  Gemini free tier. Above it you fill in three travel preferences (what you
-  love, your pace, anything to keep in mind); they are sent with every
-  message so the plan fits your style. The assistant asks one thing at a
-  time, offers quick replies to tap, and when it knows where, when and how
-  long, a plan card appears with the route map, dates and each city's places
-  by day. Keep chatting to change it, then "Create this trip" saves it as a
-  trip, or "Edit by hand first" moves it into the manual planner. The key is
-  pasted once in Settings and shared by both of you: it and the preferences
-  are kept in the members-only `shared_config` table of your database (section
-  6 of `supabase/schema.sql`), never in the repository. See `DEPLOY.md` for
-  the setup.
+  Gemini. Above it you fill in three travel preferences (what you love, your
+  pace, anything to keep in mind). The assistant asks one thing at a time,
+  offers quick replies to tap, then proposes the trip in words and asks for a
+  yes. **Nothing is created before that yes.** After it, the plan is written
+  out, shown as a card with the route map and each city's places by day, and
+  added to your trips, with an "Undo" on the card. Ask for a change, confirm
+  again, and the same trip is updated.
+  - *Clashes.* The assistant is told your upcoming trips (names, dates,
+    cities) so it plans around them, and the site checks the finished plan
+    itself: if the dates overlap a trip you already have, it is not added
+    until you change the first day or choose to add it anyway.
+  - *Speed.* The conversation runs on the lightest model the key offers
+    (Flash-Lite) with thinking turned down, and never writes the plan. Only
+    the one call after your yes uses the stronger Flash model.
+  - *Where things are kept.* The key and the preferences are shared by both
+    of you in the members-only `shared_config` table of your database
+    (section 6 of `supabase/schema.sql`), never in the repository. See
+    `DEPLOY.md` for the setup. The prompts are in `src/lib/ai.ts`.
   The prompt and the reply format are in `src/lib/ai.ts`.
 - **Hotel pictures from Google.** With `VITE_GOOGLE_MAPS_KEY` set (see
   `DEPLOY.md`), a stay with a hotel name gets its picture from Google Places.

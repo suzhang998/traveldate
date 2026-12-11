@@ -186,8 +186,8 @@ Google's Gemini API free tier, called from your browser.
    and press **Save the key**. It checks the key and tells you which model it
    will use.
 4. Open **Planner → Use AI to plan**, fill in your three travel preferences,
-   and start chatting. When the plan card looks right, press **Create this
-   trip**.
+   and start chatting. The assistant proposes the trip in words; when you
+   say yes, it is written out and added to your trips.
 
 **One of you pastes the key once and it works for both of you**, on every
 device you sign in on. The key and the three travel preferences are kept in
@@ -222,9 +222,9 @@ new project with no billing account (AI Studio → Get API key → Create API ke
 What to know about the free tier: the limits are per key and are shown in AI
 Studio; when they run out the chat says so and works again after the limit
 resets. On the free tier Google may use what you send to improve its
-products, so the chat is sent only what you type, your three preferences and
-the plan so far, and you should keep booking references and personal details
-out of it.
+products. The chat is sent only what you type, your three preferences, and
+the names, dates and cities of your upcoming trips (so it can avoid clashes).
+Keep booking references and personal details out of it.
 
 ## Optional upgrades that use a key
 

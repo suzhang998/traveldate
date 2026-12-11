@@ -663,8 +663,10 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
 .bubble { padding: 0.65rem 0.95rem; border-radius: 18px; font-weight: 550; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .is-model .bubble { background: #fff; color: var(--ink); border-bottom-left-radius: 5px; }
 .is-user .bubble { background: var(--ink); color: #fff; border-bottom-right-radius: 5px; }
-.bubble-plan { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; font-size: 0.8rem; font-weight: 650; color: var(--ink-2); padding-left: 0.3rem; }
-.bubble-typing { display: inline-flex; gap: 5px; padding: 0.9rem 1rem; }
+.bubble.is-proposal { box-shadow: inset 0 0 0 2px var(--violet); }
+.bubble-typing { display: inline-flex; align-items: center; gap: 5px; padding: 0.9rem 1rem; }
+.bubble-typing span { margin-left: 0.5rem; font-size: 0.86rem; font-weight: 600; color: var(--ink-2); white-space: normal; }
+.bubble-typing i { flex: none; }
 .bubble-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-2); animation: typing 1.1s infinite ease-in-out; }
 .bubble-typing i:nth-child(2) { animation-delay: 0.15s; }
 .bubble-typing i:nth-child(3) { animation-delay: 0.3s; }
@@ -673,6 +675,8 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
 .aichat-taps { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0 0.2rem; }
 .aichat-taps button { padding: 0.4rem 0.9rem; border: 2px solid var(--violet); border-radius: 999px; background: #fff; color: var(--ink); font-size: 0.9rem; font-weight: 700; }
 .aichat-taps button:hover { background: var(--violet-soft); }
+.aichat-taps button.is-yes { background: var(--violet); color: #fff; }
+.aichat-taps button.is-yes:hover { background: var(--ink); border-color: var(--ink); }
 .aichat-form { display: flex; gap: 0.5rem; }
 .aichat-form input { flex: 1; min-width: 0; padding: 0.75rem 1.1rem; border: 2px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-weight: 600; }
 .aichat-form input:focus-visible { outline: none; border-color: var(--ink); }
@@ -708,7 +712,8 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
 .plandot { width: 10px; height: 10px; margin-top: 0.4rem; border-radius: 50%; }
 .planday strong { display: block; font-size: 0.92rem; font-weight: 700; line-height: 1.3; }
 .planday em { display: block; font-size: 0.8rem; font-style: normal; font-weight: 500; color: var(--ink-2); line-height: 1.35; }
-.plancard-note { font-size: 0.86rem; font-weight: 600; color: var(--ink-2); }
+.plancard.is-saved .plancard-kicker { background: var(--jade); }
+.plancard-held { display: grid; gap: 0.35rem; padding: 0.8rem 1rem; border-radius: var(--r-md); background: var(--sun-soft); font-size: 0.9rem; font-weight: 650; }
 .plancard-foot { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
 @media (max-width: 760px) {
   .aiprefs-grid, .plancard-head { grid-template-columns: minmax(0, 1fr); }

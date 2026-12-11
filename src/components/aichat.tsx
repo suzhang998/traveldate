@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AiError, PREF_QUESTIONS, askPlanner, type AiPlan, type AiTurn } from '../lib/ai'
+import { AiError, PREF_QUESTIONS, askPlanner, buildPlan, type AiContext, type AiPlan, type AiTurn } from '../lib/ai'
 import { locatePlan, planStops, toDraft, type Located } from '../lib/aiPlan'
 import type { BookPlan } from '../lib/bookingLinks'
+import type { Moment } from '../lib/types'
 import { SPOT_KINDS } from '../lib/colors'
 import { MODES } from '../lib/cities'
 import { planToMoment } from '../lib/planParse'
@@ -13,10 +14,22 @@ import { MiniMap, type MapContext } from './MiniMap'
 import { Icon, Link } from './ui'
 
 interface Msg extends AiTurn {
-  plan?: AiPlan | null
-  located?: Located[]
   suggestions?: string[]
+  confirm?: boolean // this message proposed the trip and asked whether to add it
 }
+
+/** The trip being made from the chat, from the moment you say yes. */
+interface Built {
+  plan: AiPlan
+  located?: Located[] // undefined while the cities are still being found on the map
+  savedId?: string // set once it is in your trips
+  held?: string[] // why it was not added by itself: a clash, no date, a city not found
+}
+
+const YES = 'Yes, add it'
+
+/** The conversation survives a look at another page (the new trip, say) and coming back. A reload starts fresh. */
+let kept: { msgs: Msg[]; built: Built | null; start: string } | null = null
 
 const OPENERS = ['Somewhere warm in February', 'A long weekend by train', 'Surprise us']
 
@@ -72,27 +85,39 @@ function RouteMap({ stops }: { stops: Located[] }) {
   )
 }
 
-/** The plan the chat has arrived at: route map, dates, and each city's places under their days. */
-function PlanCard({ plan, located, start, onStart, onCreate, onEdit, saving, error }: { plan: AiPlan; located: Located[] | undefined; start: string; onStart: (d: string) => void; onCreate: () => void; onEdit: () => void; saving: boolean; error: string }) {
+/** Trips on the calendar from today on, told to the assistant so it can plan around them. */
+const upcoming = (moments: Moment[]) => moments.filter((m) => m.kind === 'trip' && (m.end_date ?? m.start_date) >= todayStr()).slice(0, 12)
+const tripLine = (m: Moment) => `- "${m.title}", ${m.start_date} to ${m.end_date ?? m.start_date}${m.cities.length ? `: ${m.cities.map((c) => `${c.name} (${c.arrive} to ${c.leave})`).join(', ')}` : m.place ? `: ${m.place}` : ''}`
+/** Trips whose dates overlap a span. Ending the day another begins is not a clash. */
+const clashes = (moments: Moment[], start: string, end: string, except?: string) => moments.filter((m) => m.kind === 'trip' && m.id !== except && start < (m.end_date ?? m.start_date) && end > m.start_date)
+
+/** The trip made from the chat: route map, dates, and each city's places under their days. */
+function PlanCard({ built, start, onStart, onAdd, onUndo, onEdit, saving, error }: { built: Built; start: string; onStart: (d: string) => void; onAdd: () => void; onUndo: () => void; onEdit: () => void; saving: boolean; error: string }) {
+  const { plan, located, savedId, held } = built
   // Until the cities are found on the map every one is listed; after that, only the ones that can go on the trip.
   const stops = useMemo(() => planStops(located ? located.filter((l) => l.hit) : plan.cities.map((city) => ({ city, hit: null })), start), [located, plan, start])
   const end = stops.length ? stops[stops.length - 1].leave : start
-  const missing = located ? located.filter((l) => !l.hit).map((l) => l.city.name) : []
   const places = stops.reduce((n, c) => n + c.city.places.length, 0)
   return (
-    <article className="plancard" aria-label="The plan so far">
+    <article className={`plancard ${savedId ? 'is-saved' : ''}`} aria-label="The trip from your chat">
       <header className="plancard-head">
         <div className="plancard-title">
-          <p className="plancard-kicker">The plan so far</p>
+          <p className="plancard-kicker">{savedId ? 'Added to your trips' : 'Ready to add'}</p>
           <h3>{plan.title || 'Your trip'}</h3>
           <p className="plancard-sum">
             {plural(daysBetween(start, end) + 1, 'day')}, {plural(stops.length, 'city', 'cities')}, {plural(places, 'place')}
           </p>
-          <label className="plancard-date">
-            <span>First day</span>
-            <input type="date" value={start} onChange={(e) => e.target.value && onStart(e.target.value)} />
-          </label>
-          <p className="plancard-range">{fmtRange(start, end)}</p>
+          {savedId ? (
+            <p className="plancard-range">{fmtRange(start, end)}</p>
+          ) : (
+            <>
+              <label className="plancard-date">
+                <span>First day</span>
+                <input type="date" value={start} onChange={(e) => e.target.value && onStart(e.target.value)} />
+              </label>
+              <p className="plancard-range">{fmtRange(start, end)}</p>
+            </>
+          )}
         </div>
         <div className="plancard-map">{located ? <RouteMap stops={located} /> : <p className="mapcard-empty">Finding the cities on the map</p>}</div>
       </header>
@@ -139,35 +164,59 @@ function PlanCard({ plan, located, start, onStart, onCreate, onEdit, saving, err
         ))}
       </ol>
 
-      {missing.length > 0 && <p className="plancard-note">Not found on the map, so left out when the trip is created: {missing.join(', ')}. You can add {missing.length === 1 ? 'it' : 'them'} by hand afterwards.</p>}
+      {!savedId && held && held.length > 0 && (
+        <ul className="plancard-held" role="status">
+          {held.map((h) => (
+            <li key={h}>{h}</li>
+          ))}
+        </ul>
+      )}
       {error && <p className="form-error" role="alert">{error}</p>}
       <footer className="plancard-foot">
-        <button type="button" className="btn" onClick={onCreate} disabled={saving || !located || located.every((l) => !l.hit)}>
-          {saving ? 'Creating the trip' : 'Create this trip'}
-        </button>
-        <button type="button" className="btn btn-quiet" onClick={onEdit} disabled={saving}>
-          Edit by hand first
-        </button>
-        <span className="muted">Not right yet? Keep chatting and the plan updates.</span>
+        {savedId ? (
+          <>
+            <button type="button" className="btn" onClick={() => go(`moments/${savedId}`)}>
+              Open the trip
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={onUndo} disabled={saving}>
+              {saving ? 'Removing' : 'Undo, remove it'}
+            </button>
+            <span className="muted">Want changes? Keep chatting, confirm again, and this trip is updated.</span>
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn" onClick={onAdd} disabled={saving || !located || located.every((l) => !l.hit)}>
+              {saving ? 'Adding' : 'Add to our trips'}
+            </button>
+            <button type="button" className="btn btn-quiet" onClick={onEdit} disabled={saving}>
+              Edit by hand first
+            </button>
+          </>
+        )}
       </footer>
     </article>
   )
 }
 
 /**
- * Planning by chat. You answer the assistant's questions, it proposes a plan, you ask for
- * changes, and "Create this trip" saves the result as a trip with its cities, days and places.
+ * Planning by chat. The assistant asks, proposes the trip in words and asks for a yes. Nothing
+ * is created before that. After the yes, the plan is written out, checked against the trips
+ * you already have, and added to your trips.
  */
 export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
-  const { settings, saveMoment, say, ai, saveAiPrefs } = useStore()
+  const { settings, moments, saveMoment, deleteMoment, say, ai, saveAiPrefs } = useStore()
   const hasKey = !!ai.key
   const [prefs, setPrefs] = useState(ai.prefs)
   const unsaved = useRef<string[] | null>(null) // preferences typed here and not yet saved
-  const [msgs, setMsgs] = useState<Msg[]>([])
+  const [msgs, setMsgs] = useState<Msg[]>(() => kept?.msgs ?? [])
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'' | 'chat' | 'build'>('')
   const [error, setError] = useState('')
-  const [start, setStart] = useState(addDays(todayStr(), 30))
+  const [built, setBuilt] = useState<Built | null>(() => kept?.built ?? null)
+  const [start, setStart] = useState(() => kept?.start ?? addDays(todayStr(), 30))
+  useEffect(() => {
+    kept = { msgs, built, start }
+  }, [msgs, built, start])
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const log = useRef<HTMLDivElement>(null)
@@ -199,75 +248,147 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
   useEffect(() => {
     if (!unsaved.current) setPrefs(ai.prefs)
   }, [ai.prefs])
+
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })
   }, [msgs, busy])
 
-  const lastPlanAt = msgs.reduce((at, m, i) => (m.plan ? i : at), -1)
-  const live = lastPlanAt >= 0 ? msgs[lastPlanAt] : null
-  const facts = `Today is ${todayStr()}. The travellers are ${settings.name_a} and ${settings.name_b}.${settings.home_place ? ` They live in ${settings.home_place}.` : ''}`
+  const ahead = useMemo(() => upcoming(moments).filter((m) => m.id !== built?.savedId), [moments, built?.savedId])
+  const ctx: AiContext = {
+    facts: `Today is ${todayStr()}. The travellers are ${settings.name_a} and ${settings.name_b}.${settings.home_place ? ` They live in ${settings.home_place}.` : ''}`,
+    prefs,
+    trips: ahead.map(tripLine).join('\n'),
+  }
   const filled = prefs.filter((p) => p.trim())
-  const hello = filled.length
-    ? `Hi ${settings.name_a} and ${settings.name_b}! I’ll plan around what you told me: ${filled.join('; ')}. Where are you thinking of going?`
-    : `Hi ${settings.name_a} and ${settings.name_b}! Tell me where you’re thinking of going, or what kind of trip you’re in the mood for. Filling in your three preferences above helps me get it right.`
+  const hello = [
+    `Hi ${settings.name_a} and ${settings.name_b}!`,
+    filled.length ? `I’ll plan around what you told me: ${filled.join('; ')}.` : 'Filling in your three preferences above helps me get it right.',
+    ahead.length ? `I can see ${ahead.length === 1 ? `“${ahead[0].title}” (${fmtRange(ahead[0].start_date, ahead[0].end_date)})` : `your ${ahead.length} upcoming trips, the next being “${ahead[0].title}” (${fmtRange(ahead[0].start_date, ahead[0].end_date)})`}, so I’ll keep new plans clear of ${ahead.length === 1 ? 'it' : 'them'}.` : '',
+    'Where are you thinking of going?',
+  ].filter(Boolean).join(' ')
 
-  const send = async (said: string) => {
-    const words = said.trim()
-    if (!words || busy) return
-    const history: Msg[] = [...msgs, { role: 'user', text: words }]
-    setMsgs(history)
-    setText('')
-    setBusy(true)
+  /** Puts the built plan in your trips (or updates the one this chat already added). */
+  const add = async (b: Built, first: string): Promise<string | null> => {
+    if (!b.located) return null
+    setSaving(true)
+    setSaveError('')
+    try {
+      const moment = await planToMoment(toDraft(b.plan, b.located, first))
+      const saved = b.savedId ? { ...moment, id: b.savedId } : moment
+      await saveMoment(saved)
+      say(b.savedId ? 'Trip updated from your chat' : 'Trip added from your chat')
+      return saved.id
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Could not save the trip. Try again.')
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** After a yes: have the plan written, find its cities, check it against your trips, and add it. */
+  const build = async (history: Msg[]) => {
+    setBusy('build')
     setError('')
     try {
-      const answer = await askPlanner(history.map(({ role, text: t }) => ({ role, text: t })), facts, prefs, live?.plan ?? null)
-      const at = history.length
-      setMsgs([...history, { role: 'model', text: answer.reply, plan: answer.plan, suggestions: answer.suggestions }])
-      if (answer.plan) {
-        if (answer.plan.start_date) setStart(answer.plan.start_date)
-        setSaveError('')
-        locatePlan(answer.plan)
-          .then((located) => setMsgs((list) => list.map((m, i) => (i === at ? { ...m, located } : m))))
-          .catch(() => setMsgs((list) => list.map((m, i) => (i === at ? { ...m, located: answer.plan!.cities.map((city) => ({ city, hit: null })) } : m))))
-      }
+      const { plan } = await buildPlan(history.map(({ role, text: t }) => ({ role, text: t })), ctx)
+      const first = plan.start_date || start
+      if (plan.start_date) setStart(plan.start_date)
+      const savedId = built?.savedId
+      let next: Built = { plan, savedId }
+      setBuilt(next)
+      const located = await locatePlan(plan).catch(() => plan.cities.map((city) => ({ city, hit: null })))
+      const stops = planStops(located.filter((l) => l.hit), first)
+      const end = stops.length ? stops[stops.length - 1].leave : first
+      const missing = located.filter((l) => !l.hit).map((l) => l.city.name)
+      const clash = clashes(moments, first, end, savedId)
+      const held = [
+        !plan.start_date && 'No date was settled in the chat, so pick the first day here and then add it.',
+        clash.length > 0 && `These dates overlap ${clash.map((m) => `“${m.title}” (${fmtRange(m.start_date, m.end_date)})`).join(' and ')}. Change the first day, or add it anyway.`,
+        !stops.length && 'None of the cities could be found on the map. Ask the assistant to use bigger nearby cities.',
+        stops.length > 0 && missing.length > 0 && `Not found on the map, so left out: ${missing.join(', ')}. You can add ${missing.length === 1 ? 'it' : 'them'} by hand on the trip page.`,
+      ].filter(Boolean) as string[]
+      next = { plan, located, savedId, held }
+      setBuilt(next)
+      // Added straight away when nothing needs a decision from you (a city left out is only a note).
+      const clear = plan.start_date && !clash.length && stops.length > 0
+      const id = clear ? await add(next, first) : null
+      if (id) setBuilt({ ...next, savedId: id })
+      setMsgs((list) => [...list, { role: 'model', text: id ? `Done. “${plan.title || 'Your trip'}” is in your trips, with its cities, days and places. You can open it below, or tell me what to change.` : `The plan is ready below, but I have not added it yet: ${held[0]}` }])
     } catch (e) {
-      setMsgs(msgs) // take the unanswered message back out, and put its words back in the box
-      setText(words)
       setError(e instanceof AiError ? e.message : 'Gemini could not be reached. Check the connection and try again.')
     } finally {
-      setBusy(false)
+      setBusy('')
       window.setTimeout(() => input.current?.focus(), 0)
     }
   }
 
-  const create = async () => {
-    if (!live?.plan || !live.located) return
-    setSaving(true)
-    setSaveError('')
+  const send = async (said: string) => {
+    const words = said.trim()
+    if (!words || busy) return
+    const before = msgs
+    const lastModel = [...before].reverse().find((m) => m.role === 'model')
+    const history: Msg[] = [...before, { role: 'user', text: words }]
+    setMsgs(history)
+    setText('')
+    setError('')
+    // Tapping "Yes, add it" under a proposal needs no second opinion from the model.
+    if (lastModel?.confirm && words === YES) {
+      const going: Msg[] = [...history, { role: 'model', text: 'Adding it to your trips now.' }]
+      setMsgs(going)
+      return build(going)
+    }
+    setBusy('chat')
     try {
-      const moment = await planToMoment(toDraft(live.plan, live.located, start))
-      await saveMoment(moment)
-      say('Trip created from your chat')
-      go(`moments/${moment.id}`)
+      const answer = await askPlanner(history.map(({ role, text: t }) => ({ role, text: t })), ctx)
+      // A "create" that no proposal came before is treated as the proposal: nothing is made without a yes.
+      const create = answer.create && !!lastModel?.confirm
+      const confirm = !create && (answer.confirm || answer.create)
+      const going: Msg[] = [...history, { role: 'model', text: answer.reply, confirm, suggestions: confirm ? [YES, ...answer.suggestions.filter((t) => !/^yes\b/i.test(t))].slice(0, 4) : answer.suggestions }]
+      setMsgs(going)
+      if (create) return build(going)
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Could not save the trip. Try again.')
+      setMsgs(before) // take the unanswered message back out, and put its words back in the box
+      setText(words)
+      setError(e instanceof AiError ? e.message : 'Gemini could not be reached. Check the connection and try again.')
+    }
+    setBusy('')
+    window.setTimeout(() => input.current?.focus(), 0)
+  }
+
+  const addNow = async () => {
+    if (!built) return
+    const id = await add(built, start)
+    if (id) setBuilt({ ...built, savedId: id })
+  }
+  const undo = async () => {
+    if (!built?.savedId) return
+    setSaving(true)
+    try {
+      await deleteMoment(built.savedId)
+      setBuilt({ ...built, savedId: undefined, held: ['Removed from your trips. You can add it again, or keep chatting to change it.'] })
+      say('Trip removed')
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Could not remove the trip. Try again.')
+    } finally {
       setSaving(false)
     }
   }
 
   const bookPlan = useMemo<BookPlan | null>(() => {
-    if (!live?.located) return null
-    const stops = planStops(live.located.filter((l) => l.hit), start)
+    if (!built?.located) return null
+    const stops = planStops(built.located.filter((l) => l.hit), start)
     if (!stops.length) return null
     return { start_date: start, end_date: stops[stops.length - 1].leave, flights: [], cities: stops.map((s, i) => ({ name: s.hit!.name, country: s.hit!.country, arrive: s.arrive, leave: s.leave, transports: i > 0 ? [{ mode: s.city.arrive_by }] : [] })) }
-  }, [live, start])
+  }, [built, start])
 
   if (!hasKey) {
     return (
       <section className="aichat-off">
         <h2>Chat with AI needs a Gemini key</h2>
         <p>
-          The chat runs on Google’s Gemini free tier. Paste a Gemini API key once in <Link to="settings">Settings</Link>{ai.shared === 'yes' ? ' and it works for both of you on every device.' : ' on each device.'} The key is never put in the site’s code.
+          The chat runs on Google’s Gemini free tier. Paste a Gemini API key once in <Link to="settings">Settings</Link>
+          {ai.shared === 'yes' ? ' and it works for both of you on every device.' : ' on each device.'} The key is never put in the site’s code.
         </p>
       </section>
     )
@@ -295,18 +416,11 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
                   <Icon name="star" size={16} />
                 </span>
               )}
-              <div className="bubble-stack">
-                <p className="bubble">{m.text}</p>
-                {m.plan && (
-                  <p className="bubble-plan">
-                    <Icon name="pin" size={14} /> {i === lastPlanAt ? 'Plan updated below' : 'An earlier version of the plan'}: {m.plan.cities.map((c) => `${c.name} (${plural(c.nights, 'night')})`).join(', ')}
-                  </p>
-                )}
-              </div>
+              <p className={`bubble ${m.confirm ? 'is-proposal' : ''}`}>{m.text}</p>
             </div>
           ))}
           {busy && (
-            <div className="bubble-row is-model" aria-label="The assistant is typing">
+            <div className="bubble-row is-model" aria-label={busy === 'build' ? 'The assistant is writing the plan' : 'The assistant is typing'}>
               <span className="bubble-who" aria-hidden="true">
                 <Icon name="star" size={16} />
               </span>
@@ -314,6 +428,7 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
                 <i />
                 <i />
                 <i />
+                {busy === 'build' && <span>Writing out the days and places. This is the slow part, usually under half a minute.</span>}
               </p>
             </div>
           )}
@@ -324,7 +439,7 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
           <ul className="aichat-taps" aria-label="Quick replies">
             {taps.map((t) => (
               <li key={t}>
-                <button type="button" onClick={() => send(t)}>
+                <button type="button" className={t === YES ? 'is-yes' : ''} onClick={() => send(t)}>
                   {t}
                 </button>
               </li>
@@ -338,22 +453,22 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
             send(text)
           }}
         >
-          <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={live ? 'Ask for a change, or say it looks good' : 'Type your answer'} aria-label="Your message" maxLength={600} disabled={busy} autoComplete="off" />
-          <button type="submit" className="btn" disabled={busy || !text.trim()}>
+          <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={last?.confirm ? 'Say yes, or what to change' : built ? 'Ask for a change' : 'Type your answer'} aria-label="Your message" maxLength={600} disabled={!!busy} autoComplete="off" />
+          <button type="submit" className="btn" disabled={!!busy || !text.trim()}>
             Send
           </button>
         </form>
         <p className="aichat-note">
-          Answers come from Gemini and can be wrong, so check opening times and bookings yourself. On the free tier Google may use what you type to improve its products: keep booking references and personal details out of the chat.
+          Nothing is added to your trips until you say yes. Gemini is sent your messages, your three preferences, and the names, dates and cities of your upcoming trips. Its answers can be wrong, so check opening times and bookings yourself. On the free tier Google may use what you type to improve its products.
           {msgs.length > 0 && (
-            <button type="button" className="aichat-reset" onClick={() => { setMsgs([]); setError('') }} disabled={busy}>
+            <button type="button" className="aichat-reset" onClick={() => { setMsgs([]); setBuilt(null); setError(''); setSaveError('') }} disabled={!!busy}>
               Start a new chat
             </button>
           )}
         </p>
       </section>
 
-      {live?.plan && <PlanCard plan={live.plan} located={live.located} start={start} onStart={setStart} onCreate={create} onEdit={() => onEdit({ ...live.plan!, start_date: start })} saving={saving} error={saveError} />}
+      {built && <PlanCard built={built} start={start} onStart={(d) => { setStart(d); setBuilt({ ...built, held: built.held?.filter((h) => !/^No date|overlap/.test(h)) }) }} onAdd={addNow} onUndo={undo} onEdit={() => onEdit({ ...built.plan, start_date: start })} saving={saving} error={saveError} />}
       {bookPlan && <BookingLinks plan={bookPlan} open={false} />}
     </div>
   )
