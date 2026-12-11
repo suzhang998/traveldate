@@ -4,6 +4,9 @@ import { AiError } from '../lib/ai'
 import { mergePlaces } from '../lib/aiPlan'
 import { briefFor, wearTips } from '../lib/advice'
 import { SPOT_KINDS } from '../lib/colors'
+import { findGooglePhoto } from '../lib/googlePlaces'
+import { findPlacePic, type PlacePic } from '../lib/placePics'
+import { themeImage, themeOf, type Theme } from '../lib/themes'
 import { useStore } from '../lib/store'
 import { addDays, fmtShort, plural, todayStr } from '../lib/util'
 import { describe, getWeather, sampleWeather, type Weather } from '../lib/weather'
@@ -12,6 +15,57 @@ import { SkyIcon } from './planner'
 import { Icon, Link } from './ui'
 
 const OFFLINE = import.meta.env.MODE === 'singlefile' // the chat preview cannot reach outside services
+
+/** The drawn scene used when no photo is found: by the words of the find first, then by its kind. */
+const KIND_SCENE: Record<Special['kind'], Theme> = { fireworks: 'newyear', bonfire: 'autumn', festival: 'party', market: 'city', lights: 'city', parade: 'party', food: 'food', music: 'music', sports: 'city', culture: 'city', family: 'party', other: 'journey' }
+
+/**
+ * The picture on a find's card. A photo of the place it happens at, looked up by the venue and
+ * then by the find's own name: free sources first (Wikipedia, Wikimedia Commons, Pexels), then
+ * Google Places if a Maps key is set. It is a photo of the place, not of today's event, and its
+ * source is shown on it. When nothing is found, a drawn scene that suits the kind of event.
+ */
+function SpecialPic({ item, city }: { item: Special; city: string }) {
+  const [web, setWeb] = useState<PlacePic | null>(null)
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    setWeb(null)
+    setBroken(false)
+    if (OFFLINE) return
+    let live = true
+    ;(async () => {
+      const tries = [item.where, item.name].filter((t) => t && t.length > 3)
+      for (const q of tries) {
+        const pic = await findPlacePic(q, city).catch(() => null)
+        if (!live) return
+        if (pic) return setWeb(pic)
+      }
+      for (const q of tries) {
+        const pic = await findGooglePhoto(q, city).catch(() => null)
+        if (!live) return
+        if (pic) return setWeb(pic)
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [item.name, item.where, city])
+
+  if (web && !broken) {
+    return (
+      <a className="special-pic is-photo" href={web.page} target="_blank" rel="noreferrer" title={`A photo of the place, from ${web.source}: ${web.title}${web.credit ? `, by ${web.credit}` : ''}. Not a photo of today’s event. Open its page for the author and licence.`}>
+        <img src={web.url} alt={`${item.where || item.name}, from ${web.source}`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" onError={() => setBroken(true)} />
+        <span className="place-pic-src">{web.source === 'Wikimedia Commons' ? 'Commons' : web.source === 'Google Maps' ? `Google${web.credit ? ` · ${web.credit}` : ''}` : web.source}</span>
+      </a>
+    )
+  }
+  const words = themeOf(`${item.name} ${item.why}`, '', 'trip')
+  return (
+    <span className="special-pic" aria-hidden="true">
+      <img src={themeImage(words === 'journey' ? KIND_SCENE[item.kind] : words, item.name)} alt="" />
+    </span>
+  )
+}
 
 const deg = (n: number | null) => (n == null ? '–' : `${Math.round(n)}°`)
 
@@ -392,6 +446,7 @@ export function AroundToday() {
                     const link = item.source?.url || `https://www.google.com/search?q=${encodeURIComponent(`${item.name} ${spot.name} ${today}`)}`
                     return (
                       <li key={item.name} className={`special c-${k.color} ${hot === `find-${n}` ? 'is-hot' : ''}`} onPointerEnter={() => setHot(`find-${n}`)} onPointerLeave={() => setHot(null)}>
+                        <SpecialPic item={item} city={spot.name} />
                         <p className="special-top">
                           <span className="special-kind">
                             {item.lat != null && <b>{String.fromCharCode(65 + n)}</b>}

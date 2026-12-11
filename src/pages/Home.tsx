@@ -10,6 +10,7 @@ import { MomentForm } from '../components/MomentForm'
 import { DatesWidget } from '../components/dates'
 import { PdfTripButton } from '../components/PdfTrip'
 import { TodayWidget } from '../components/today'
+import { ToBookCard } from '../components/bookcheck'
 import { daysUntil } from '../components/trip'
 import { Icon, Link, Photo } from '../components/ui'
 
@@ -260,37 +261,8 @@ export function Home() {
         {/* Before a trip, a preview of its days sits under the counters. */}
         <TodayWidget show="preview" />
 
-        {/* Coming up */}
-        <section className="w w-upcoming t-white">
-          <h2 className="w-title">Coming up</h2>
-          {t.upcoming.length === 0 && <p className="w-note">No upcoming trips. Add one to start a countdown.</p>}
-          <ul className="upcoming-list">
-            {t.upcoming.slice(0, 4).map((m) => (
-              <li key={m.id}>
-                <Link to={`moments/${m.id}`} className="upcoming-row">
-                  <span className="upcoming-days">
-                    <strong>{daysUntil(m.start_date)}</strong>
-                    <span>days</span>
-                  </span>
-                  <span className="upcoming-text">
-                    <span className="upcoming-title">{m.title}</span>
-                    <span className="upcoming-meta">
-                      {m.place}, {fmtRange(m.start_date, m.end_date)}
-                    </span>
-                    <span className="upcoming-ready">
-                      <span className={m.flights.length ? 'is-set' : ''}>
-                        <Icon name="plane" size={14} /> {m.flights.length ? plural(m.flights.length, 'flight') : 'No flights'}
-                      </span>
-                      <span className={m.stays.length ? 'is-set' : ''}>
-                        <Icon name="bed" size={14} /> {m.stays.length ? plural(m.stays.length, 'stay') : 'No stays'}
-                      </span>
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {/* Still to book: everything not booked yet on the trips ahead */}
+        <ToBookCard />
 
         <DatesWidget />
 

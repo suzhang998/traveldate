@@ -24,6 +24,8 @@ export interface Flight {
   ticket?: string
   /** The site or agency the flight was booked with, e.g. "Trip.com". */
   booked_via?: string
+  /** Whether it is booked. When unset, a booking reference or e-ticket number is taken as yes. */
+  booked?: boolean
 }
 
 export interface Stay {
@@ -38,6 +40,8 @@ export interface Stay {
   photo_id?: string | null
   /** The site the stay was booked with, e.g. "Airbnb". */
   booked_via?: string
+  /** Whether it is booked. When unset, a booking reference is taken as yes. */
+  booked?: boolean
 }
 
 export type SpotKind = 'sight' | 'food' | 'nature' | 'culture' | 'night' | 'other'
@@ -55,6 +59,8 @@ export interface Spot {
   web_pic: boolean // with no photo of your own, show one from Wikipedia
   /** The day of the trip this place belongs to (YYYY-MM-DD), or null for "any day". */
   day?: string | null
+  /** Set when the place needs a booking (a dinner table, a timed ticket): still needed, or done. */
+  book?: 'needed' | 'booked'
 }
 
 export type Mode = 'train' | 'bus' | 'car' | 'ferry' | 'metro' | 'flight' | 'other'
@@ -73,6 +79,8 @@ export interface Transport {
   seat: string
   confirmation: string
   note: string
+  /** Whether it is booked. When unset: a reference means yes, and a metro ride or a drive needs none. */
+  booked?: boolean
 }
 
 /** A city on a trip, with how you get there and what you want to see. */

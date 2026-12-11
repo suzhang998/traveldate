@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Moment } from '../lib/types'
 import { useStore } from '../lib/store'
-import { briefFor, carryTips, spell, wearTips, type Tip } from '../lib/advice'
+import { briefFor, carryTips, keyWear, spell, wearTips, type Tip } from '../lib/advice'
 import { describe, getWeather, sampleWeather, type DayWeather, type WeatherKind } from '../lib/weather'
 import { addDays, daysBetween, fmtShort, todayStr } from '../lib/util'
 import { SkyIcon } from './planner'
@@ -23,10 +23,11 @@ export function tripInFocus(moments: Moment[]): { trip: Moment; active: boolean 
   return next ? { trip: next, active: false } : null
 }
 
-function TipList({ title, tips }: { title: string; tips: Tip[] }) {
+function TipList({ title, tips, none }: { title: string; tips: Tip[]; none?: string }) {
   return (
     <div className="today-col">
       <h3>{title}</h3>
+      {tips.length === 0 && none && <p className="today-none">{none}</p>}
       <ul className="tips">
         {tips.map((t, i) => (
           <li key={i} className={`c-${t.color}`}>
@@ -133,15 +134,13 @@ export function TodayWidget({ show }: { show: 'active' | 'preview' }) {
               </p>
               <p className="today-sky">
                 {sky.label} in {brief.sleep.name}
-                <small>{[weather.day.wind != null ? `wind ${Math.round(weather.day.wind)} km/h` : '', weather.day.uv != null ? `UV ${Math.round(weather.day.uv)}` : ''].filter(Boolean).join(', ')}</small>
-                <small>{weather.kind ? BASIS[weather.kind] : ''}</small>
+                <small>{[weather.day.wind != null ? `wind ${Math.round(weather.day.wind)} km/h` : '', weather.kind && weather.kind !== 'forecast' ? BASIS[weather.kind] : ''].filter(Boolean).join(', ')}</small>
               </p>
             </div>
           ) : (
             <p className="today-weather-note">No weather available for this day.</p>
           )}
           <ul className="today-journeys">
-            {brief.journeys.length === 0 && <li className="is-none">No journeys on this day.</li>}
             {brief.journeys.map((j, i) => (
               <li key={i}>
                 <span className="tip-icon" aria-hidden="true">
@@ -155,8 +154,8 @@ export function TodayWidget({ show }: { show: 'active' | 'preview' }) {
             ))}
           </ul>
         </div>
-        <TipList title="What to wear" tips={wearTips(weather.loading ? null : weather.day, weather.kind)} />
-        <TipList title="Don’t forget" tips={carryTips(brief, weather.day)} />
+        <TipList title="What to wear" tips={keyWear(wearTips(weather.loading ? null : weather.day, weather.kind))} />
+        <TipList title="Don’t forget" tips={carryTips(brief)} none="Nothing special to remember today." />
       </div>
     </section>
   )

@@ -1,3 +1,5 @@
+import { BookedField } from './bookcheck'
+import { rideBooked } from '../lib/bookings'
 import { Logo } from './logo'
 import { brandIn } from '../lib/brands'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -830,6 +832,7 @@ function TransportForm({ moment, city, ride, onClose }: { moment: Moment; city: 
   const [seat, setSeat] = useState(ride?.seat ?? '')
   const [confirmation, setConfirmation] = useState(ride?.confirmation ?? '')
   const [note, setNote] = useState(ride?.note ?? '')
+  const [booked, setIsBooked] = useState(ride ? rideBooked(ride) : true)
   const { save, error, setError, saving } = useSave(moment, onClose)
 
   const withRides = (rides: Transport[]) => moment.cities.map((c) => (c.id === city.id ? { ...c, transports: rides.sort((a, b) => a.depart.localeCompare(b.depart)) } : c))
@@ -851,7 +854,7 @@ function TransportForm({ moment, city, ride, onClose }: { moment: Moment; city: 
     if (arrive && depart && arrive < depart) return setError('The arrival is before the departure.')
     const next: Transport = {
       id: ride?.id ?? uid(), mode, from_name: origin.name, from_lat: origin.lat, from_lng: origin.lng,
-      depart, arrive, operator: operator.trim(), number: number.trim(), seat: seat.trim(), confirmation: confirmation.trim().toUpperCase(), note: note.trim(),
+      depart, arrive, operator: operator.trim(), number: number.trim(), seat: seat.trim(), confirmation: confirmation.trim().toUpperCase(), note: note.trim(), booked,
     }
     save(withRides([...city.transports.filter((t) => t.id !== next.id), next]), ride ? 'Journey saved' : 'Journey added')
   }
@@ -957,6 +960,7 @@ function TransportForm({ moment, city, ride, onClose }: { moment: Moment; city: 
             <input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} maxLength={20} />
           </label>
         </div>
+        <BookedField value={booked} onChange={setIsBooked} what="journey" />
         <label className="field">
           <span>Note</span>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Platform, where to change, what to bring" maxLength={160} />
@@ -986,6 +990,7 @@ function SpotForm({ moment, city, spot, onClose }: { moment: Moment; city: CityS
   const [note, setNote] = useState(spot?.note ?? '')
   const [done, setDone] = useState(spot?.done ?? city.arrive <= todayStr())
   const [day, setDay] = useState(spot?.day ?? '')
+  const [book, setBook] = useState<'' | 'needed' | 'booked'>(spot?.book ?? '')
   const cityDays = useMemo(() => {
     const out: string[] = []
     for (let d = city.arrive; d && d <= (city.leave || city.arrive) && out.length < 40; d = addDays(d, 1)) out.push(d)
@@ -1037,7 +1042,7 @@ function SpotForm({ moment, city, spot, onClose }: { moment: Moment; city: CityS
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return setError('Give the place a name.')
-    const next: Spot = { id: spot?.id ?? uid(), name: name.trim(), kind, done, day: day || null, note: note.trim(), lng: coords?.[0] ?? null, lat: coords?.[1] ?? null, photo_id: photoId, web_pic: webPic }
+    const next: Spot = { id: spot?.id ?? uid(), name: name.trim(), kind, done, day: day || null, note: note.trim(), lng: coords?.[0] ?? null, lat: coords?.[1] ?? null, photo_id: photoId, web_pic: webPic, ...(book ? { book } : {}) }
     save(withSpots(spot ? city.spots.map((s) => (s.id === next.id ? next : s)) : [...city.spots, next]), spot ? 'Place saved' : 'Place added')
   }
 
@@ -1099,6 +1104,14 @@ function SpotForm({ moment, city, spot, onClose }: { moment: Moment; city: CityS
                 {k.label}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Does it need booking?</span>
+          <select value={book} onChange={(e) => setBook(e.target.value as '' | 'needed' | 'booked')}>
+            <option value="">Nothing to book</option>
+            <option value="needed">Yes, still to book</option>
+            <option value="booked">Yes, and it is booked</option>
           </select>
         </label>
         <label className="field">

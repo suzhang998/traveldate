@@ -135,10 +135,14 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   PDF and let you adjust cities, nights and the first day before saving;
   places and journeys read from the PDF move with the dates.
 - **The day's brief.** While a trip is under way, the top of the dashboard
-  shows today: the weather where you sleep tonight (with wind and UV), the
-  day's journeys and that day's planned places, what to wear and what not to
-  forget. Before a trip it sits lower down as a preview of day one, and the
-  arrows step through the other days. The rules are in `src/lib/advice.ts`.
+  has a short strip for today: the weather and any journeys, the two things
+  worth knowing about what to wear, and "Don't forget". That last list is
+  kept to what actually matters on the day, four lines at most: when to be at
+  the airport, an early departure, a check-out or check-in, taking all your
+  luggage when you change city, booking references, and food for a long
+  ride. An ordinary day in one city says there is nothing special to
+  remember. Before a trip the same strip previews its days. The rules are in
+  `src/lib/advice.ts`.
 - **Booking links in the Planner.** Under the plan you are building, a
   "Booking links" panel lists flight searches (once your home city is set in
   Settings), a stay in each city (Booking.com, Airbnb, Hotels.com, Google
@@ -146,6 +150,18 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   national rail operator where there is one) and things to do, each opening
   the site with the plan's places and dates filled in. The link formats are
   in `src/lib/bookingLinks.ts`.
+- **Is everything booked?** Every flight, stay and ride carries a yes or
+  not-yet, asked in its form and shown on the trip page as a checklist ("Is
+  everything booked?", with a count). Until someone answers, a booking
+  reference or e-ticket number is taken as yes; a train, bus, ferry or
+  flight without one as not yet; a metro ride or a drive as needing none. A
+  place can be marked as needing a booking (a dinner table, a timed ticket).
+  The checklist also lists what has not been added at all: a city with no
+  stay, a leg with no ride. On the dashboard, **Still to book** gathers
+  everything unbooked across the trips ahead, soonest first, in a list that
+  scrolls; one tap marks an item booked, and each row opens its trip. It
+  takes the place of the old "Coming up" card. The rules are in
+  `src/lib/bookings.ts`.
 - **Next city, then next trip.** The countdown card on the dashboard counts
   down to the next place you have not reached yet. While a trip with several
   cities is under way, that is the next city on the route (how you get there,
@@ -168,7 +184,11 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
     results the free Gemini model reads; otherwise "Usually special around
     now", what Gemini knows to recur there at this time of year, marked as
     not checked. Each find links to the page it came from, and on a trip day
-    can be added to today's plan in one tap. Searched answers can be wrong:
+    can be added to today's plan in one tap. Each card carries a picture: a
+    photo of the place it happens at when one is found (Wikipedia, Wikimedia
+    Commons or Pexels first, then Google Places if a Maps key is set), with
+    its source shown, otherwise a drawn scene for that kind of event. It is
+    a photo of the place, not of today's event. Searched answers can be wrong:
     check the source.
   - *Planned for today:* on a day of a trip, that day's journeys, check-out
     and check-in, and the places filed under the day, in order.
@@ -365,6 +385,7 @@ src/
     ai.ts               the Gemini planning assistant (key kept in the browser)
     aiPlan.ts           turns the assistant's plan into dated cities and a trip
     brands.ts           which company a booking belongs to, for its logo
+    bookings.ts         what needs booking on a trip, and whether it is
     around.ts           where you are today, public holidays and events nearby
     googlePlaces.ts     hotel pictures from Google Places (optional key)
   components/

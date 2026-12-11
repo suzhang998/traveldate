@@ -1,3 +1,5 @@
+import { BookedField } from './bookcheck'
+import { flightBooked, stayBooked } from '../lib/bookings'
 import { Logo } from './logo'
 import { BOOKED_WITH, airlineBrand, brandIn } from '../lib/brands'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -255,6 +257,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
   const [confirmation, setConfirmation] = useState(flight?.confirmation ?? '')
   const [ticket, setTicket] = useState(flight?.ticket ?? '')
   const [bookedVia, setBookedVia] = useState(flight?.booked_via ?? '')
+  const [booked, setIsBooked] = useState(flight ? flightBooked(flight) : true)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [reading, setReading] = useState(false)
@@ -363,6 +366,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
       confirmation: confirmation.trim().toUpperCase(),
       ...(ticket.trim() ? { ticket: ticket.trim() } : {}),
       ...(bookedVia.trim() ? { booked_via: bookedVia.trim() } : {}),
+      booked,
     }
     save([...moment.flights.filter((x) => x.id !== f.id), f], flight ? 'Flight saved' : 'Flight added')
   }
@@ -463,6 +467,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
           </label>
           <BookedWithField value={bookedVia} onChange={setBookedVia} />
         </div>
+        <BookedField value={booked} onChange={setIsBooked} what="flight" />
 
         {error && <p className="form-error" role="alert">{error}</p>}
         <footer className="form-foot">
@@ -639,6 +644,7 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
   const [confirmation, setConfirmation] = useState(stay?.confirmation ?? '')
   const [note, setNote] = useState(stay?.note ?? '')
   const [bookedVia, setBookedVia] = useState(stay?.booked_via ?? '')
+  const [booked, setIsBooked] = useState(stay ? stayBooked(stay) : true)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -658,7 +664,7 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
     e.preventDefault()
     if (!name.trim()) return setError('Add the name of the place you stayed.')
     if (checkOut && checkOut < checkIn) return setError('Check-out is before check-in.')
-    const s: Stay = { id: stay?.id ?? uid(), name: name.trim(), city: moment.cities.find((c) => c.id === cityId)?.name ?? home.name, check_in: checkIn, check_out: checkOut || checkIn, confirmation: confirmation.trim().toUpperCase(), note: note.trim(), photo_id: photoId, ...(bookedVia.trim() ? { booked_via: bookedVia.trim() } : {}) }
+    const s: Stay = { id: stay?.id ?? uid(), name: name.trim(), city: moment.cities.find((c) => c.id === cityId)?.name ?? home.name, check_in: checkIn, check_out: checkOut || checkIn, confirmation: confirmation.trim().toUpperCase(), note: note.trim(), photo_id: photoId, ...(bookedVia.trim() ? { booked_via: bookedVia.trim() } : {}), booked }
     save([...moment.stays.filter((x) => x.id !== s.id), s], stay ? 'Stay saved' : 'Stay added')
   }
 
@@ -713,6 +719,7 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
           </label>
         </div>
         <BookedWithField value={bookedVia} onChange={setBookedVia} />
+        <BookedField value={booked} onChange={setIsBooked} what="stay" />
         <div className="field">
           <span>Picture</span>
           <div className="pic-grid" role="group" aria-label="Choose a picture for this stay">

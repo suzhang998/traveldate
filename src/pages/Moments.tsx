@@ -1,3 +1,4 @@
+import { BookingCheck } from '../components/bookcheck'
 import { useMemo, useState } from 'react'
 import type { Flight, Kind, Media, Moment } from '../lib/types'
 import { coverOf, useStore } from '../lib/store'
@@ -419,6 +420,8 @@ export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {
           </div>
         )}
       </section>
+
+      <BookingCheck moment={moment} />
 
       <CityPlanner moment={moment} focusCity={cityId} />
 

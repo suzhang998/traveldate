@@ -113,6 +113,9 @@ function town(id: string, name: string, country: string, lat: number, lng: numbe
   }
 }
 
+/** Marks places in a town as needing a booking that has not been made. */
+const toBookAt = (c: CityStop, names: string[]): CityStop => ({ ...c, spots: c.spots.map((sp) => (names.includes(sp.name) ? { ...sp, book: 'needed' as const } : sp)) })
+
 /** Files a town's places under days, in order: one date per place. */
 const dated = (c: CityStop, days: string[]): CityStop => ({ ...c, spots: c.spots.map((sp, i) => ({ ...sp, day: days[i] ?? null, done: (days[i] ?? '') < todayStr() })) })
 
@@ -312,7 +315,7 @@ function seeds(): Seed[] {
             ['Mont Royal', 'nature', 45.5048, -73.5878, 'Up to the lookout before lunch.'],
             ['Marché Jean-Talon', 'food', 45.5364, -73.6146, 'Sample find for a slow morning.'],
             ['Vieux-Montréal', 'sight', 45.5075, -73.5544, 'The old port after dark.'],
-          ], [ride('r-now-2', 'train', ['Québec', 46.813, -71.208], `${addDays(today, 2)}T13:00`, `${addDays(today, 2)}T16:16`, 'VIA Rail', 'Train 25', 'Sample ride.')]),
+          ], [{ ...ride('r-now-2', 'train', ['Québec', 46.813, -71.208], `${addDays(today, 2)}T13:00`, `${addDays(today, 2)}T16:16`, 'VIA Rail', 'Train 25', 'Sample ride, not booked yet.'), confirmation: '', booked: false }]),
           [addDays(today, 2), addDays(today, 3), addDays(today, 3)],
         ),
       ],
@@ -323,15 +326,15 @@ function seeds(): Seed[] {
       story: 'Sample upcoming trip. A few days of ramen and neon, two in the snow, then back to Kyoto in winter.',
       shots: [],
       flights: [leg('m-tokyo-f1', 'both', 'SA 412', 'LHR', 'HND', `${day(0)}T09:40`, `${day(0)}T23:28`, '23A, 23B'), leg('m-tokyo-f2', 'both', 'SA 413', 'KIX', 'LHR', `${day(8)}T17:15`, `${day(9)}T06:45`, '31E, 31F')],
-      stays: [stay('m-tokyo-h', 'Shinjuku Garden Hotel', 'Tokyo', day(0), day(4)), stay('m-tokyo-h2', 'Snow Monkey Ryokan', 'Nagano', day(4), day(6))],
+      stays: [stay('m-tokyo-h', 'Shinjuku Garden Hotel', 'Tokyo', day(0), day(4)), { ...stay('m-tokyo-h2', 'Snow Monkey Ryokan', 'Nagano', day(4), day(6), 'Sample hotel, not booked yet'), confirmation: '', booked: false }],
       cities: [
-        town('c-tokyo', 'Tokyo', 'Japan', 35.681, 139.767, day(0), day(4), 'Sample notes. Four nights, no fixed plan before noon.', false, [
+        toBookAt(town('c-tokyo', 'Tokyo', 'Japan', 35.681, 139.767, day(0), day(4), 'Sample notes. Four nights, no fixed plan before noon.', false, [
           ['teamLab Planets', 'culture', 35.649, 139.79, 'Barefoot through rooms of light and water. Book a morning slot.'],
           ['Tsukiji Outer Market', 'food', 35.665, 139.771, 'Breakfast sushi and grilled scallops on the street.'],
           ['Shibuya Sky', 'sight', 35.658, 139.702, 'The rooftop over the crossing, timed for sunset.'],
           ['Meiji Shrine', 'sight', 35.676, 139.699, 'A forest in the middle of the city.'],
           ['Golden Gai', 'night', 35.694, 139.705, 'Six-seat bars down alleys you have to turn sideways for.'],
-        ], [ride('r-tokyo-1', 'train', ['Haneda Airport', 35.549, 139.785], `${day(1)}T00:20`, `${day(1)}T00:48`, 'Keikyu', 'Airport Express', 'Sample ride into the city.')]),
+        ], [ride('r-tokyo-1', 'train', ['Haneda Airport', 35.549, 139.785], `${day(1)}T00:20`, `${day(1)}T00:48`, 'Keikyu', 'Airport Express', 'Sample ride into the city.')]), ['teamLab Planets']),
         town('c-nagano', 'Nagano', 'Japan', 36.649, 138.195, day(4), day(6), 'Sample notes. Snow monkeys and an outdoor bath.', false, [
           ['Jigokudani Monkey Park', 'nature', 36.733, 138.462, 'Monkeys in a hot spring. A half-hour walk through the snow to reach them.'],
           ['Zenko-ji', 'culture', 36.662, 138.188, 'Find the key in the pitch-dark passage under the altar.'],

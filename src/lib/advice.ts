@@ -149,51 +149,52 @@ export function wearTips(w: DayWeather | null, kind: WeatherKind | null): Tip[] 
   return tips
 }
 
-/** What to carry and remember, from how long you are on the move and whether you change beds. */
-export function carryTips(b: DayBrief, w: DayWeather | null): Tip[] {
+/**
+ * The two wear tips that matter most: what to put on, and the one thing the sky adds to that
+ * (snow, rain, wind or strong sun, else the cold of the evening).
+ */
+export function keyWear(tips: Tip[]): Tip[] {
+  const extra = ['snow', 'umbrella', 'wind', 'sun', 'clock'].map((icon) => tips.slice(1).find((t) => t.icon === icon)).find(Boolean)
+  return [tips[0], ...(extra ? [extra] : [])].filter(Boolean)
+}
+
+/**
+ * What must not be forgotten on this day, and nothing else: times that cannot be missed, beds
+ * to check out of or into, luggage when you change city, booking references, and food only for
+ * a long ride. Four lines at most, most pressing first. An ordinary day in one city has none.
+ */
+export function carryTips(b: DayBrief): Tip[] {
   const tips: Tip[] = []
   const longest = b.journeys.reduce<DayJourney | null>((best, j) => ((j.minutes ?? 0) > (best?.minutes ?? 0) ? j : best), null)
-  const total = b.journeys.reduce((n, j) => n + (j.minutes ?? 0), 0)
   const flights = b.journeys.filter((j) => j.flight)
-  const early = b.journeys.find((j) => j.depart >= '04:00' && j.depart < '08:00')
+  const early = b.journeys.find((j) => !j.flight && j.depart >= '04:00' && j.depart < '08:00')
   const overMeal = b.journeys.find((j) => j.depart && j.minutes && ((j.depart <= '12:30' && addMinutes(j.depart, j.minutes) >= '13:00') || (j.depart <= '19:00' && addMinutes(j.depart, j.minutes) >= '19:30')))
+  const what = (j: DayJourney) => j.label.split(':').pop()!.trim().replace(/^[A-Z]/, (c) => c.toLowerCase())
 
-  // Luggage
-  if (flights.length || b.moving || b.first || b.last) {
-    const where = b.moving ? `You move from ${b.wake.name} to ${b.sleep.name}` : b.last ? 'It is the journey home' : b.first ? 'It is a travel day' : 'You fly today'
-    tips.push({ icon: 'bag', text: `${where}: take all your luggage.${flights.length ? ' Passports and anything you need on board go in the hand luggage.' : ''}`, color: 'violet' })
-  } else {
-    tips.push({ icon: 'bag', text: `No change of city: a day bag is enough.${b.staying ? ` The rest stays at ${b.staying.name}.` : ''}`, color: 'jade' })
-  }
-  for (const s of b.checkOut) tips.push({ icon: 'bed', text: `Check out of ${s.name} before you leave.`, color: 'violet' })
+  // Times that cannot be missed
+  for (const f of flights) if (f.depart) tips.push({ icon: 'plane', text: `Airport by ${addMinutes(f.depart, -150)}${f.depart < '02:30' ? ' the evening before' : ''} for the ${f.depart} flight.`, color: 'azure' })
+  if (early) tips.push({ icon: 'clock', text: `Early start: the ${what(early)} leaves at ${early.depart}.`, color: 'pink' })
+
+  // Beds
+  for (const s of b.checkOut) tips.push({ icon: 'bed', text: `Check out of ${s.name}.`, color: 'violet' })
   for (const s of b.checkIn) tips.push({ icon: 'bed', text: `Check in at ${s.name}${s.confirmation && s.confirmation !== 'SAMPLE' ? ` (ref ${s.confirmation})` : ''}.`, color: 'violet' })
 
-  // Food and water
-  if (longest?.flight && (longest.minutes ?? 0) >= 240) {
-    tips.push({ icon: 'food', text: `About ${spell(Math.round(longest.minutes! / 30) * 30)} in the air: meals are usually served, but bring snacks and an empty bottle to fill after security.`, color: 'tangerine' })
-  } else if (longest?.minutes && longest.minutes >= 300) {
-    tips.push({ icon: 'food', text: `${spell(longest.minutes)} on the move in one go: bring a proper meal, snacks and a refillable water bottle.`, color: 'tangerine' })
-  } else if (longest?.minutes && (longest.minutes >= 150 || overMeal)) {
-    tips.push({ icon: 'food', text: `${spell(longest.minutes)} of travel${overMeal ? ' across a mealtime' : ''}: pack food and water for the ride.`, color: 'tangerine' })
-  } else if (total >= 60) {
-    tips.push({ icon: 'food', text: `A short journey (${spell(total)}): a snack and water are plenty.`, color: 'sun' })
-  } else if (!b.journeys.length && !b.moving) {
-    tips.push({ icon: 'food', text: 'No long journeys: eat where the day takes you. Carry water.', color: 'sun' })
-  }
-  if (w?.hi != null && w.hi >= 28) tips.push({ icon: 'food', text: 'It is hot: carry more water than you think you need.', color: 'tangerine' })
+  // Luggage, only on a day you change places
+  if (b.moving) tips.push({ icon: 'bag', text: `Take all your luggage: ${b.wake.name} to ${b.sleep.name} today.`, color: 'violet' })
+  else if (flights.length || b.last) tips.push({ icon: 'bag', text: b.last ? 'Take all your luggage: it is the journey home.' : 'Take all your luggage: you fly today.', color: 'violet' })
 
-  // Timing and tickets
-  if (early) tips.push({ icon: 'clock', text: `Early start: the ${early.label.split(':').pop()!.trim().replace(/^[A-Z]/, (c) => c.toLowerCase())} leaves at ${early.depart}. Pack the night before.`, color: 'pink' })
-  for (const f of flights) if (f.depart) tips.push({ icon: 'plane', text: `Be at the airport by ${addMinutes(f.depart, -150)}${f.depart < '02:30' ? ' the evening before' : ''} for the ${f.depart} flight.`, color: 'azure' })
-  if (flights.some((f) => (f.minutes ?? 0) >= 360)) tips.push({ icon: 'plane', text: 'Long flight: charger, headphones, a neck pillow and something warm for the cabin.', color: 'azure' })
-  const refs = b.journeys.filter((j) => j.ref && j.ref !== 'SAMPLE').map((j) => j.ref)
-  if (refs.length) tips.push({ icon: 'ticket', text: `Have your booking ${new Set(refs).size === 1 ? 'reference' : 'references'} ready: ${[...new Set(refs)].join(', ')}.`, color: 'pink' })
-  if (b.moving && !b.journeys.length) tips.push({ icon: 'clock', text: `No ticket from ${b.wake.name} to ${b.sleep.name} is in the plan yet. Add it and the timing shows up here.`, color: 'pink' })
-  if (b.journeys.some((j) => !j.depart)) tips.push({ icon: 'clock', text: 'One of today’s journeys has no time set yet. Check the timetable.', color: 'pink' })
+  // Booking references
+  const refs = [...new Set(b.journeys.filter((j) => j.ref && j.ref !== 'SAMPLE').map((j) => j.ref))]
+  if (refs.length) tips.push({ icon: 'ticket', text: `Booking ${refs.length === 1 ? 'ref' : 'refs'}: ${refs.join(', ')}.`, color: 'pink' })
 
-  if (b.planned.length) tips.push({ icon: 'star', text: `On today’s plan: ${b.planned.map((s) => s.name).join(', ')}.`, color: 'jade' })
-  else if (b.todo.length && !b.first && !b.last) tips.push({ icon: 'star', text: `Still on the list in ${b.sleep.name}: ${b.todo.map((s) => s.name).join(', ')}.`, color: 'jade' })
-  return tips
+  // Food, only when the ride is long or runs across a meal
+  if (longest?.minutes && !longest.flight && (longest.minutes >= 150 || overMeal)) tips.push({ icon: 'food', text: `${spell(longest.minutes)} of travel${overMeal ? ' across a mealtime' : ''}: pack food and water.`, color: 'tangerine' })
+
+  // Gaps in the plan that will bite today
+  if (b.moving && !b.journeys.length) tips.push({ icon: 'clock', text: `No ticket from ${b.wake.name} to ${b.sleep.name} is in the plan yet.`, color: 'pink' })
+  else if (b.journeys.some((j) => !j.depart)) tips.push({ icon: 'clock', text: 'A journey today has no time set. Check the timetable.', color: 'pink' })
+
+  return tips.slice(0, 4)
 }
 
 function addMinutes(time: string, minutes: number): string {

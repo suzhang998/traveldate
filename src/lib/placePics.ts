@@ -19,7 +19,7 @@ export interface PlacePic {
 
 
 const memory = new Map<string, Promise<PlacePic | null>>()
-const STORE = 'placepic:v2:'
+const STORE = 'placepic:v3:'
 
 const words = (s: string) =>
   s
@@ -38,7 +38,7 @@ function related(name: string, title: string): boolean {
 
 async function search(query: string, name: string): Promise<PlacePic | null> {
   const url =
-    'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=3&prop=pageimages%7Cinfo&piprop=thumbnail&pithumbsize=240&inprop=url&gsrsearch=' +
+    'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=3&prop=pageimages%7Cinfo&piprop=thumbnail&pithumbsize=480&inprop=url&gsrsearch=' +
     encodeURIComponent(query)
   const res = await fetch(url)
   if (!res.ok) throw new Error('Wikipedia is not reachable')
@@ -50,7 +50,7 @@ async function search(query: string, name: string): Promise<PlacePic | null> {
 
 async function commons(name: string, city: string): Promise<PlacePic | null> {
   const url =
-    'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url%7Cmime&iiurlwidth=240&gsrsearch=' +
+    'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url%7Cmime&iiurlwidth=480&gsrsearch=' +
     encodeURIComponent(`${name} ${city} filetype:bitmap`)
   const res = await fetch(url)
   if (!res.ok) return null
