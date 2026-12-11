@@ -212,6 +212,13 @@ in `.env.production`, that public key could be used for Gemini too. Two things
 prevent it, and it is worth doing both: restrict the Maps key to **Places API
 (New)** only, and create the Gemini key in a different project.
 
+If the chat says **error 402**, the key's Google project is linked to a
+prepaid billing account that has no credit, so it is not on the free tier.
+This happens when the Gemini key is created in the same project as the Maps
+key, because the Places API needs billing switched on. Create a new key in a
+new project with no billing account (AI Studio → Get API key → Create API key
+→ Create project) and replace the key in Settings.
+
 What to know about the free tier: the limits are per key and are shown in AI
 Studio; when they run out the chat says so and works again after the limit
 resets. On the free tier Google may use what you send to improve its

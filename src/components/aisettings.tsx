@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AiError, getAiModel, listModels } from '../lib/ai'
+import { AiError, getAiModel, testKey } from '../lib/ai'
 import { useStore } from '../lib/store'
 
 /** Settings, "Planning assistant": where the Gemini API key is pasted, checked and removed. */
@@ -14,9 +14,9 @@ export function AiSettings() {
     setBusy(true)
     setNote(null)
     try {
-      const models = await listModels(value)
-      setNote(models.length ? { ok: true, text: `The key works. The assistant will use ${models[0]}.` } : { ok: false, text: 'The key works, but it has no Gemini text model available.' })
-      return models.length > 0
+      const model = await testKey(value)
+      setNote({ ok: true, text: `The key works: ${model} answered a test message.` })
+      return true
     } catch (e) {
       setNote({ ok: false, text: e instanceof AiError ? e.message : 'Google could not be reached from this device. Check the connection and try again.' })
       return false

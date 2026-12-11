@@ -78,12 +78,25 @@ export interface AiTurn {
 
 export class AiError extends Error {}
 
+/** Google's own error sentence, quoted after ours so the exact state of the key is visible. */
+const googleSaid = (body: string): string => {
+  try {
+    const said = String(JSON.parse(body)?.error?.message ?? '').trim().slice(0, 200)
+    return said ? ` Google’s message: “${said}”` : ''
+  } catch {
+    return ''
+  }
+}
+
 const explain = (status: number, body: string): string => {
   if (status === 400 && /API key not valid|API_KEY_INVALID/i.test(body)) return 'Google did not accept that API key. Check it in Settings.'
+  // 402: the key's Google project is linked to a prepaid billing account with no credit left. Such a project is not on the free tier.
+  if (status === 402) return `Google says this key’s project is on prepaid billing with no credit (error 402), so it is not using the free tier. In Google AI Studio, create a new key in a new project that has no billing account, then replace the key in Settings.${googleSaid(body)}`
+  if (status === 403 && /free tier/i.test(body)) return 'Google says the free tier is not available for this key’s project (403). In Google AI Studio, create a new key in a new project, then replace the key in Settings.'
   if (status === 403) return 'Google refused the request (403). The key may be blocked or restricted, or the Gemini API is not enabled for it.'
   if (status === 429) return 'The free allowance for this key is used up for now. Wait a minute and try again; the daily limit resets overnight.'
   if (status >= 500) return 'Gemini is having trouble right now. Try again in a moment.'
-  return `Gemini answered with error ${status}.`
+  return `Gemini answered with error ${status}.${googleSaid(body)}`
 }
 
 /** Text models this key can use, best first: the newest plain "flash" model, then older ones, then "lite". */
@@ -103,6 +116,24 @@ export async function listModels(key = getAiKey()): Promise<string[]> {
     .map((m) => m.name.replace(/^models\//, ''))
     .filter((n) => rank(n) != null)
     .sort((a, b) => rank(b)! - rank(a)!)
+}
+
+/**
+ * Checks a key the way the chat will use it: lists its models, then sends one tiny real message.
+ * Listing alone is not enough, because a key whose project has a billing problem can still list
+ * models and only fails when asked to answer. Returns the model that answered.
+ */
+export async function testKey(key: string): Promise<string> {
+  const models = (await listModels(key)).slice(0, 3)
+  if (!models.length) throw new AiError('The key works, but it has no Gemini text model available.')
+  let last = ''
+  for (const model of models) {
+    const res = await fetch(`${BASE}/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Reply with the word OK.' }] }], generationConfig: { maxOutputTokens: 16 } }) })
+    if (res.ok) return model
+    last = explain(res.status, await res.text().catch(() => ''))
+    if (res.status === 400 || res.status === 402 || res.status === 403) break // the key or its project, not the model
+  }
+  throw new AiError(last)
 }
 
 const KINDS: SpotKind[] = ['sight', 'food', 'nature', 'culture', 'night', 'other']
