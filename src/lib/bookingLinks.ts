@@ -52,16 +52,66 @@ const RAIL: [RegExp, string, string][] = [
   [/sweden/i, 'SJ', 'https://www.sj.se/en'],
 ]
 
-function flightLinks(from: string, to: string, date: string, codes?: [string, string]): BookLink[] {
-  const links: BookLink[] = [{ site: 'Google Flights', url: `https://www.google.com/travel/flights?q=${q(`Flights from ${from} to ${to} on ${date} one way`)}` }]
+/** Where to look for a flight: comparison sites first, with the airports and date filled in where the site allows. */
+export function flightLinks(from: string, to: string, date: string, codes?: [string, string]): BookLink[] {
+  const links: BookLink[] = []
   if (codes) {
     links.push({ site: 'Skyscanner', url: `https://www.skyscanner.net/transport/flights/${codes[0].toLowerCase()}/${codes[1].toLowerCase()}/${yymmdd(date)}/` })
-    links.push({ site: 'Kayak', url: `https://www.kayak.com/flights/${codes[0]}-${codes[1]}/${date}` })
     links.push({ site: 'Trip.com', url: `https://www.trip.com/flights/showfarefirst?dcity=${codes[0].toLowerCase()}&acity=${codes[1].toLowerCase()}&ddate=${date}&triptype=ow&class=y&quantity=2` })
+    links.push({ site: 'Google Flights', url: `https://www.google.com/travel/flights?q=${q(`Flights from ${from} to ${to} on ${date} one way`)}` })
+    links.push({ site: 'KAYAK', url: `https://www.kayak.com/flights/${codes[0]}-${codes[1]}/${date}` })
   } else {
+    links.push({ site: 'Google Flights', url: `https://www.google.com/travel/flights?q=${q(`Flights from ${from} to ${to} on ${date} one way`)}` })
+    links.push({ site: 'Skyscanner', url: 'https://www.skyscanner.net/flights' })
     links.push({ site: 'Trip.com', url: 'https://www.trip.com/flights/' })
   }
   return links
+}
+
+/** Where Trainline sells train tickets. */
+const EUROPE = /United Kingdom|Ireland|France|Italy|Spain|Germany|Netherlands|Belgium|Switzerland|Austria|Portugal|Czech|Sweden|Denmark|Norway|Luxembourg|Poland|Hungary/i
+
+/** Where to book a bed in a city for given nights. */
+export function stayLinks(city: string, country: string, arrive: string, leave: string): BookLink[] {
+  const place = country ? `${city}, ${country}` : city
+  return [
+    { site: 'Airbnb', url: `https://www.airbnb.com/s/${q(place)}/homes?checkin=${arrive}&checkout=${leave}&adults=2` },
+    { site: 'Booking.com', url: `https://www.booking.com/searchresults.html?ss=${q(place)}&checkin=${arrive}&checkout=${leave}&group_adults=2&no_rooms=1` },
+    { site: 'Trip.com', url: `https://www.trip.com/hotels/list?cityName=${q(city)}&checkin=${arrive.replace(/-/g, '/')}&checkout=${leave.replace(/-/g, '/')}&adult=2` },
+    { site: 'Hotels.com', url: `https://www.hotels.com/Hotel-Search?destination=${q(place)}&startDate=${arrive}&endDate=${leave}&adults=2` },
+    { site: 'Google Hotels', url: `https://www.google.com/travel/search?q=${q(`hotels in ${place}`)}` },
+  ]
+}
+
+/**
+ * Where to book the way from one city to the next, by how you mean to travel. Trains lead with
+ * the country's rail operator, buses with the bus sites. Bus sites and rail operators use their
+ * own station codes, so those links open the site and you pick the stations there; Rome2rio and
+ * Google Maps open with the two cities filled in.
+ */
+export function rideLinks(a: { name: string; country: string; leave?: string }, b: { name: string; country: string }, date: string, mode?: Mode): BookLink[] {
+  const from = a.country ? `${a.name}, ${a.country}` : a.name
+  const to = b.country ? `${b.name}, ${b.country}` : b.name
+  if (mode === 'flight') return flightLinks(a.name, b.name, date)
+  const links: BookLink[] = []
+  const rail = !a.country || a.country === b.country ? RAIL.find(([re]) => re.test(b.country)) : undefined
+  if (mode === 'bus') links.push({ site: 'Busbud', url: 'https://www.busbud.com/en' }, { site: 'FlixBus', url: 'https://www.flixbus.com' })
+  if (rail && mode !== 'car' && mode !== 'bus' && mode !== 'ferry') links.push({ site: rail[1], url: rail[2] })
+  if (mode === 'train' && EUROPE.test(`${a.country} ${b.country}`)) links.push({ site: 'Trainline', url: 'https://www.thetrainline.com' })
+  if (mode === 'ferry') links.push({ site: 'Direct Ferries', url: 'https://www.directferries.com' })
+  if (mode === 'car') links.push({ site: 'KAYAK car hire', url: `https://www.kayak.com/cars/${q(a.name)}/${a.leave || date}/${date}` })
+  links.push({ site: 'Rome2rio', url: `https://www.rome2rio.com/map/${q(from)}/${q(to)}` })
+  if (!mode || mode === 'train' || mode === 'other' || mode === 'metro') links.push({ site: 'Busbud', url: 'https://www.busbud.com/en' })
+  links.push({ site: 'Google Maps', domain: 'maps.google.com', url: `https://www.google.com/maps/dir/?api=1&origin=${q(from)}&destination=${q(to)}&travelmode=${mode === 'car' ? 'driving' : 'transit'}` })
+  return links
+}
+
+/** Where to book a table or a ticket for one place. */
+export function placeLinks(name: string, city: string, food: boolean, date?: string): BookLink[] {
+  return [
+    ...(food ? [{ site: 'OpenTable', url: `https://www.opentable.com/s?term=${q(`${name} ${city}`)}${date ? `&dateTime=${date}T19%3A00` : ''}&covers=2` }] : [{ site: 'GetYourGuide', url: `https://www.getyourguide.com/s/?q=${q(`${name} ${city}`)}` }, { site: 'Viator', url: `https://www.viator.com/searchResults/all?text=${q(`${name} ${city}`)}` }]),
+    { site: 'Google', url: `https://www.google.com/search?q=${q(`${name} ${city} book tickets`)}` },
+  ]
 }
 
 export function bookingLinks(m: BookPlan, settings: Settings): BookGroup[] {
@@ -89,34 +139,14 @@ export function bookingLinks(m: BookPlan, settings: Settings): BookGroup[] {
   // A place to stay in each city where you spend a night.
   for (const c of cities) {
     if (!c.arrive || !c.leave || c.leave <= c.arrive) continue
-    const place = `${c.name}, ${c.country}`
-    groups.push({
-      kind: 'stay',
-      title: `Stay in ${c.name}`,
-      detail: `${c.arrive} to ${c.leave}`,
-      links: [
-        { site: 'Booking.com', url: `https://www.booking.com/searchresults.html?ss=${q(place)}&checkin=${c.arrive}&checkout=${c.leave}&group_adults=2&no_rooms=1` },
-        { site: 'Airbnb', url: `https://www.airbnb.com/s/${q(place)}/homes?checkin=${c.arrive}&checkout=${c.leave}&adults=2` },
-        { site: 'Trip.com', url: `https://www.trip.com/hotels/list?cityName=${q(c.name)}&checkin=${c.arrive.replace(/-/g, '/')}&checkout=${c.leave.replace(/-/g, '/')}&adult=2` },
-        { site: 'Hotels.com', url: `https://www.hotels.com/Hotel-Search?destination=${q(place)}&startDate=${c.arrive}&endDate=${c.leave}&adults=2` },
-        { site: 'Google Hotels', url: `https://www.google.com/travel/search?q=${q(`hotels in ${place}`)}` },
-      ],
-    })
+    groups.push({ kind: 'stay', title: `Stay in ${c.name}`, detail: `${c.arrive} to ${c.leave}`, links: stayLinks(c.name, c.country, c.arrive, c.leave) })
   }
 
   // Getting from each city to the next.
   for (let i = 1; i < cities.length; i++) {
     const a = cities[i - 1]
     const b = cities[i]
-    const mode = b.transports[0]?.mode
-    const links: BookLink[] = [
-      { site: 'Rome2rio (all ways)', url: `https://www.rome2rio.com/map/${q(`${a.name}, ${a.country}`)}/${q(`${b.name}, ${b.country}`)}` },
-      { site: 'Google Maps transit', domain: 'maps.google.com', url: `https://www.google.com/maps/dir/?api=1&origin=${q(`${a.name}, ${a.country}`)}&destination=${q(`${b.name}, ${b.country}`)}&travelmode=transit` },
-    ]
-    const rail = a.country === b.country ? RAIL.find(([re]) => re.test(b.country)) : undefined
-    if (rail && mode !== 'flight' && mode !== 'car') links.push({ site: rail[1], url: rail[2] })
-    if (mode === 'flight') links.push(...flightLinks(a.name, b.name, b.arrive))
-    if (mode === 'car') links.push({ site: 'Rental cars (Kayak)', url: `https://www.kayak.com/cars/${q(a.name)}/${a.leave || b.arrive}/${b.arrive}` })
+    const links = rideLinks(a, b, b.arrive, b.transports[0]?.mode)
     groups.push({ kind: 'ride', title: `${a.name} to ${b.name}`, detail: b.arrive, links })
   }
 

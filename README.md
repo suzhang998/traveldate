@@ -150,18 +150,33 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   national rail operator where there is one) and things to do, each opening
   the site with the plan's places and dates filled in. The link formats are
   in `src/lib/bookingLinks.ts`.
-- **Is everything booked?** Every flight, stay and ride carries a yes or
-  not-yet, asked in its form and shown on the trip page as a checklist ("Is
-  everything booked?", with a count). Until someone answers, a booking
-  reference or e-ticket number is taken as yes; a train, bus, ferry or
-  flight without one as not yet; a metro ride or a drive as needing none. A
-  place can be marked as needing a booking (a dinner table, a timed ticket).
-  The checklist also lists what has not been added at all: a city with no
-  stay, a leg with no ride. On the dashboard, **Still to book** gathers
-  everything unbooked across the trips ahead, soonest first, in a list that
-  scrolls; one tap marks an item booked, and each row opens its trip. It
-  takes the place of the old "Coming up" card. The rules are in
+- **Still to book.** Every flight, stay and ride carries a yes or not-yet,
+  asked in its form. Until someone answers, a booking reference or e-ticket
+  number is taken as yes; a train, bus, ferry or flight without one as not
+  yet; a metro ride or a drive as needing none. A place can be marked as
+  needing a booking (a dinner table, a timed ticket). A trip's page lists
+  only what is not booked yet, plus what has not been added at all (a city
+  with no stay, a leg with no ride). **Mark as booked** takes an item off
+  the list; when nothing is left, or the trip is over, the card is not shown
+  at all. To set something back to "not yet", open its own form. On the
+  dashboard, **Still to book** gathers the same items across the trips
+  ahead, soonest first, in a list that scrolls. The rules are in
   `src/lib/bookings.ts`.
+- **Where to book it.** Anything not booked yet comes with the sites to book
+  it on, each with its own logo: Airbnb, Booking.com, Trip.com and Hotels.com
+  for a stay; the country's rail company (VIA Rail in Canada, SNCF in
+  France and so on) for a train; Busbud and FlixBus for a bus; Skyscanner,
+  Trip.com and Google Flights for a flight; OpenTable or GetYourGuide for a
+  place. On a trip's checklist they sit under the item; in **Still to book**
+  a **Book** button opens them. Stay and flight links open with the city and
+  dates filled in. Rail and bus companies use their own station codes, so
+  those open the site and you pick the stations there; Rome2rio and Google
+  Maps, listed alongside, do open with both cities filled in. A trip that
+  still has things to book carries a tag such as "3 to book" in the Trips
+  list. Each link is tinted with its company's colour, and the logo is
+  the company's own, loaded from its site; if it cannot load, the company's
+  initial is shown on that colour instead. Nothing is booked or shared from here. The links are built in
+  `src/lib/bookingLinks.ts`.
 - **Next city, then next trip.** The countdown card on the dashboard counts
   down to the next place you have not reached yet. While a trip with several
   cities is under way, that is the next city on the route (how you get there,
@@ -346,6 +361,23 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
 - **How we met.** Paste a conversation with one message per line
   (`Saura: hey`), or import `message_1.json` from an Instagram / Messenger data
   export. For dating apps and iMessage, add screenshots to the chapter.
+- **Journal.** A book for every trip that has started, in the top bar before
+  Year in review. It opens on a cover and you turn the pages (click or tap a
+  page, swipe, the arrow keys, or the buttons under the book). The first
+  pages are written from the trip itself: where and when, the flights and
+  rides, each city with where you stayed and what you saw, and the photos.
+  **Write an entry** adds your own pages: a day, a title, text and up to four
+  of the trip's photos. **Scan a written page** reads a photo of a page from
+  a paper journal into the text box (handwriting included), for you to check
+  and correct before saving; `[?]` marks a word it could not read. Reading a
+  page uses the planning assistant's Gemini key and sends that photo to
+  Google; typing needs no key. Text is fitted to the pages by measuring it,
+  so long entries run on to more pages. Entries are kept in the same
+  members-only `shared_config` table as the shared settings, one row each,
+  so both of you see them; the other person's new entries appear when they
+  next open the Journal. Without that table they stay in the browser they
+  were written in. The code is in `src/pages/Journal.tsx`,
+  `src/lib/journal.ts` and `src/lib/journalFit.ts`.
 - **Year in review.** Nothing to maintain: both the story cards and the film
   are built from the moments, photos and videos of that year. Set a home base
   in Settings to get there-and-back distances.
@@ -386,6 +418,8 @@ src/
     aiPlan.ts           turns the assistant's plan into dated cities and a trip
     brands.ts           which company a booking belongs to, for its logo
     bookings.ts         what needs booking on a trip, and whether it is
+    journal.ts          the journal: entries, the written summary of a trip, the book's pages
+    journalFit.ts       fitting text to the book's pages by measuring it
     around.ts           where you are today, public holidays and events nearby
     googlePlaces.ts     hotel pictures from Google Places (optional key)
   components/

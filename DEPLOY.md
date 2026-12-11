@@ -226,6 +226,28 @@ products. The chat is sent only what you type, your three preferences, and
 the names, dates and cities of your upcoming trips (so it can avoid clashes).
 Keep booking references and personal details out of it.
 
+## The journal
+
+The **Journal** page needs no setup of its own. Two things it shares with
+the planning assistant:
+
+- **Sharing entries between the two of you** uses the `shared_config` table
+  from step 1 of the planning assistant above. If you have already run that
+  SQL, there is nothing more to do. If you have not, entries still work but
+  stay in the browser they were written in, and the Journal says so; run the
+  SQL once and they are moved to the database the next time that browser
+  opens the site.
+- **Scan a written page** uses the same Gemini key (Settings → Planning
+  assistant). The photo of the page is sent to Google to be read and is not
+  stored by the site unless you tick "Keep this photo with the entry", which
+  adds it to the trip's photos. On Gemini's free tier Google may use what
+  you send to improve its products, so think twice before scanning a very
+  private page; typing the entry sends nothing anywhere but your database.
+
+Photos on journal pages are the trip's own photos, so they use the storage
+you already have. Journal text is small: a thousand entries is a few
+megabytes of the 500 MB database.
+
 ## Special today (optional keys)
 
 The **Special today** page in the top bar shows the weather and public

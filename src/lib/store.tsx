@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getAiKey, getAiPrefs, setAiKey, setAiPrefs } from './ai'
 import { getEventsKey, getSearchKey, setEventsKey, setSearchKey } from './around'
+import { demoJournal } from './demoData'
+import { isEntry, keepLocalJournal, localJournal, type JournalEntry } from './journal'
 import type { AllData, Backend, Chapter, Media, Moment, SessionUser, Settings, UploadTarget } from './types'
 import { DEFAULT_SETTINGS } from './types'
 import { createDemoBackend } from './demoBackend'
@@ -51,6 +53,12 @@ interface Store extends AllData {
   saveAiPrefs(prefs: string[]): Promise<void>
   saveEventsKey(key: string): Promise<void>
   saveSearchKey(key: string): Promise<void>
+  /** The journal's entries, for every trip. Shared between the two of you where the database allows. */
+  journal: JournalEntry[]
+  saveJournal(entry: JournalEntry): Promise<void>
+  deleteJournal(id: string): Promise<void>
+  /** Reads the shared values again (keys, preferences, journal), to pick up what the other person changed. */
+  refreshShared(): Promise<void>
 }
 
 export interface AiShared {
@@ -80,6 +88,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const lastWrite = useRef(0) // when this browser last saved something, to tell our own echoes from the other person's changes
 
   const [ai, setAi] = useState<AiShared>(() => ({ key: getAiKey(), eventsKey: getEventsKey(), searchKey: getSearchKey(), prefs: getAiPrefs(), shared: 'local' }))
+
+  const [journal, setJournal] = useState<JournalEntry[]>(() => {
+    const kept = localJournal()
+    return kept.length || backend.mode !== 'demo' ? kept : demoJournal()
+  })
 
   // Bring the shared key and preferences in line with the database. What is saved there wins;
   // if nothing was ever saved there, whatever this browser already has is put there for both.
@@ -121,6 +134,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } else if (prefs.some((p) => p.trim())) {
       await backend.saveShared?.('ai_prefs', prefs).catch(() => {})
     }
+    // Journal entries: one row each, named "journal:<id>". A row holding nothing marks a deleted entry.
+    const theirs: JournalEntry[] = []
+    for (const [name, value] of Object.entries(got)) if (name.startsWith('journal:') && isEntry(value)) theirs.push(value)
+    for (const mine of localJournal()) {
+      // Written before the database had a place for it: put it there now, unless it was deleted meanwhile.
+      if (!(`journal:${mine.id}` in got)) {
+        theirs.push(mine)
+        await backend.saveShared?.(`journal:${mine.id}`, mine).catch(() => {})
+      }
+    }
+    keepLocalJournal(theirs)
+    setJournal((now) => (JSON.stringify(now) === JSON.stringify(theirs) ? now : theirs))
     setAi((a) => (a.shared === 'yes' && a.key === key && a.eventsKey === eventsKey && a.searchKey === searchKey && a.prefs.join('\n') === prefs.join('\n') ? a : { key, eventsKey, searchKey, prefs, shared: 'yes' }))
   }, [])
 
@@ -246,6 +271,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSearchKey(value)
         setAi((a) => ({ ...a, searchKey: value }))
       },
+      journal,
+      refreshShared: () => syncShared().catch(() => {}),
+      async saveJournal(entry) {
+        if (ai.shared === 'yes') await backend.saveShared?.(`journal:${entry.id}`, entry)
+        setJournal((now) => {
+          const next = [...now.filter((e) => e.id !== entry.id), entry]
+          keepLocalJournal(next)
+          return next
+        })
+      },
+      async deleteJournal(id) {
+        if (ai.shared === 'yes') await backend.saveShared?.(`journal:${id}`, null)
+        setJournal((now) => {
+          const next = now.filter((e) => e.id !== id)
+          keepLocalJournal(next)
+          return next
+        })
+      },
       async saveAiPrefs(prefs) {
         const value = prefs.map((p) => p.trim().slice(0, 140))
         setAiPrefs(value)
@@ -317,7 +360,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setData((d) => ({ ...d, chapters: d.chapters.filter((x) => x.id !== id), media: d.media.filter((x) => x.chapter_id !== id) }))
       },
     }
-  }, [data, status, error, user, toast, say, load, sync, ai])
+  }, [data, status, error, user, toast, say, load, sync, ai, journal, syncShared])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }

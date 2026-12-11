@@ -123,3 +123,53 @@ export function siteDomain(url: string): string {
     return ''
   }
 }
+
+/**
+ * Each booking company's main brand colour, by website: [colour, text colour that reads on it].
+ * Used to tint a company's link and its initial when its logo has not loaded. The logo itself is
+ * always the company's own, fetched from its site; nothing here redraws it. The values are close
+ * to the companies' published colours, not official swatches.
+ */
+const SITE_COLORS: Record<string, [string, string]> = {
+  'airbnb.com': ['#ff385c', '#fff'],
+  'booking.com': ['#003b95', '#fff'],
+  'trip.com': ['#3264ff', '#fff'],
+  'hotels.com': ['#d6002a', '#fff'],
+  'expedia.com': ['#191e3b', '#fddb32'],
+  'agoda.com': ['#5392f9', '#fff'],
+  'google.com': ['#4285f4', '#fff'],
+  'maps.google.com': ['#34a853', '#fff'],
+  'skyscanner.net': ['#0770e3', '#fff'],
+  'kayak.com': ['#ff690f', '#fff'],
+  'rome2rio.com': ['#de007b', '#fff'],
+  'busbud.com': ['#1a7fc1', '#fff'],
+  'flixbus.com': ['#73d700', '#1d1a4d'],
+  'thetrainline.com': ['#00a88f', '#fff'],
+  'directferries.com': ['#1f3c88', '#fff'],
+  'getyourguide.com': ['#ff5533', '#fff'],
+  'viator.com': ['#186b6d', '#fff'],
+  'tripadvisor.com': ['#34e0a1', '#1d1a4d'],
+  'opentable.com': ['#da3743', '#fff'],
+  'ticketmaster.com': ['#026cdf', '#fff'],
+  'viarail.ca': ['#ffcb05', '#1d1a4d'],
+  'amtrak.com': ['#1b5faa', '#fff'],
+  'nationalrail.co.uk': ['#003366', '#fff'],
+  'sncf-connect.com': ['#0c131f', '#8de8fe'],
+  'bahn.com': ['#ec0016', '#fff'],
+  'trenitalia.com': ['#d7001c', '#fff'],
+  'renfe.com': ['#8a0f61', '#fff'],
+  'sbb.ch': ['#eb0000', '#fff'],
+  'ns.nl': ['#ffc917', '#003082'],
+  'oebb.at': ['#e2002a', '#fff'],
+  'cp.pt': ['#3a8a2e', '#fff'],
+  'smart-ex.jp': ['#0072bc', '#fff'],
+  'irctc.co.in': ['#213d77', '#fff'],
+  'letskorail.com': ['#0054a6', '#fff'],
+  'sj.se': ['#2b2b2b', '#fff'],
+}
+
+/** A company's brand colour and a text colour that reads on it, or null for a site not listed. */
+export function brandColor(domain: string): { bg: string; fg: string } | null {
+  const hit = SITE_COLORS[domain.toLowerCase().replace(/^www\./, '')]
+  return hit ? { bg: hit[0], fg: hit[1] } : null
+}

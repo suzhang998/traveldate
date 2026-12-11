@@ -1,4 +1,4 @@
-import { BookingCheck } from '../components/bookcheck'
+import { BookingCheck, useToBookCount } from '../components/bookcheck'
 import { useMemo, useState } from 'react'
 import type { Flight, Kind, Media, Moment } from '../lib/types'
 import { coverOf, useStore } from '../lib/store'
@@ -67,7 +67,7 @@ function spread(anchors: ([number, number] | null)[], w: number, h: number): ([n
 }
 
 /** A trip's own cover photo, or the scene drawn from the words in its title and story. */
-function tripPicture(m: Moment, media: Media[]): string {
+export function tripPicture(m: Moment, media: Media[]): string {
   const cover = coverOf(m, media)
   return (cover && (cover.thumb_url || (cover.kind === 'photo' ? cover.url : ''))) || themeFor(m).image
 }
@@ -171,6 +171,7 @@ function CountryCard({ group, media }: { group: CountryGroup; media: Media[] }) 
                           <Icon name="calendar" size={14} /> {fmtRange(m.start_date, m.end_date)}
                         </span>
                         {isUpcoming(m) ? <span className="soon-tag">in {daysUntil(m.start_date)} days</span> : null}
+                        <ToBookTag moment={m} />
                       </span>
                       <span className="country-trip-cities">{here.map((c) => c.name).join(', ')}</span>
                     </Link>
@@ -298,6 +299,12 @@ export function Moments() {
       {adding && <MomentForm onClose={() => setAdding(false)} onSaved={(m) => go(`moments/${m.id}`)} />}
     </div>
   )
+}
+
+/** "3 to book" on a trip's card, when the trip is still ahead and not everything on it is booked. */
+function ToBookTag({ moment }: { moment: Moment }) {
+  const n = useToBookCount(moment)
+  return n ? <span className="trip-tobook">{n} to book</span> : null
 }
 
 export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {

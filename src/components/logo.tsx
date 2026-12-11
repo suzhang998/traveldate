@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { brandColor } from '../lib/brands'
 
 /**
  * A company's own logo, as small as a favicon: it is the icon the company publishes for its
  * website, fetched by the browser from a public icon service (Google's, then DuckDuckGo's).
  * Nothing is drawn or stored here. If neither service has it, or the page is offline, the
- * company's initial is shown instead. Only the company's web address is sent, never anything
+ * company's initial is shown instead, on the company's own colour where that is known. Only the company's web address is sent, never anything
  * about the trip.
  */
 const OFFLINE = import.meta.env.MODE === 'singlefile' // the chat preview cannot load outside pictures
@@ -16,8 +17,9 @@ export function Logo({ domain, name, size = 18 }: { domain: string; name: string
   const list = OFFLINE || !domain ? [] : sources(domain)
   const style = { width: size, height: size }
   if (step >= list.length) {
+    const tint = brandColor(domain)
     return (
-      <span className="logo logo-letter" style={{ ...style, fontSize: Math.round(size * 0.58) }} aria-hidden="true">
+      <span className="logo logo-letter" style={{ ...style, fontSize: Math.round(size * 0.58), ...(tint ? { background: tint.bg, color: tint.fg } : {}) }} aria-hidden="true">
         {name.trim().charAt(0).toUpperCase()}
       </span>
     )

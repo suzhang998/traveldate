@@ -452,3 +452,21 @@ function build(): AllData {
 }
 
 export const demoData = build
+
+/** Sample journal entries for demo mode. The photo ids are the generated pictures of the sample trips. */
+export function demoJournal(): { id: string; moment_id: string; date: string; title: string; text: string; photo_ids: string[]; scanned?: boolean; updated_at: string }[] {
+  return [
+    {
+      id: 'j-lisbon-1', moment_id: 'm-lisbon', date: '2025-03-14', title: 'It rained before we landed', photo_ids: ['m-lisbon-p0'], updated_at: at,
+      text: 'Sample entry. The plane came down through cloud so thick we never saw the river. By the time we had found the flat it was properly raining, the kind that comes sideways up the hill.\n\nWe gave up on the plan by four o’clock and went looking for somewhere dry instead. That turned out to be a café with six tables and a man who brought us custard tarts without being asked.\n\nRule for the week, agreed over the second round: no umbrellas, no complaining, and one new café for every viewpoint the weather takes away.',
+    },
+    {
+      id: 'j-lisbon-2', moment_id: 'm-lisbon', date: '2025-03-16', title: 'The viewpoint, between showers', photo_ids: ['m-lisbon-p2', 'm-lisbon-p4'], scanned: true, updated_at: at,
+      text: 'Sample entry, as if read from a handwritten page. Twenty minutes of sun. We ran for the miradouro and got there with the whole city steaming under us, roofs the colour of the tarts.\n\nSomeone was playing a guitar badly. Nobody minded. We stayed until the next cloud arrived and then walked down slowly, on purpose, getting wet.\n\nTram 28 back, standing, holding on. Best day so far.',
+    },
+    {
+      id: 'j-kyoto-1', moment_id: 'm-kyoto', date: '2025-04-03', title: 'Six in the morning by the canal', photo_ids: ['m-kyoto-p0', 'm-kyoto-p3'], updated_at: at,
+      text: 'Sample entry. Jet lag had us awake at five, which turned out to be the trick. The canal was empty except for a heron and one old man sweeping petals off his step, which seemed a hopeless job.\n\nWe walked the whole length without saying much. Petals on the water, petals in our hair, the first coffee from a vending machine.',
+    },
+  ]
+}

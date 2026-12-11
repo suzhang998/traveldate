@@ -40,6 +40,7 @@ export const setAiKey = (key: string) => {
   write(`${MODEL}:chat`, '')
   write(`${MODEL}:build`, '')
   write(`${MODEL}:search`, '')
+  write(`${MODEL}:read`, '')
 }
 /** The models in use, once each has answered: a fast one for the conversation, a stronger one to write the plan. */
 export const getAiModel = () => [...new Set([read(`${MODEL}:chat`), read(`${MODEL}:build`)].filter(Boolean))].join(' and ')
@@ -522,4 +523,68 @@ export async function searchedAnswer(prompt: string): Promise<{ text: string; so
 export async function askJson(system: string, prompt: string, schema: unknown): Promise<Record<string, unknown> | null> {
   const { text } = await call('chat', system, [{ role: 'user', parts: [{ text: prompt }] }], schema, 0.4)
   return unwrap(text)
+}
+
+/** A photo made small enough to send: longest side 1,600 px, as a JPEG, in base64. */
+async function shrink(file: Blob): Promise<string> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', 0.85).split(',')[1]
+}
+
+/**
+ * Reads the writing off a photo of a journal page (handwritten or printed) and returns it as
+ * plain text, for the journal. The photo goes to Gemini with the assistant's key; it is not kept.
+ * Words it cannot make out come back as [?], so the text should be read through before saving.
+ */
+export async function readWrittenPage(file: Blob): Promise<string> {
+  const key = getAiKey()
+  if (!key) throw new AiError('Reading a written page needs the Gemini key. Add one in Settings.')
+  let data: string
+  try {
+    data = await shrink(file)
+  } catch {
+    throw new AiError('That file could not be opened as a picture. Use a JPEG or PNG photo of the page.')
+  }
+  const saved = read(`${MODEL}:read`)
+  const models = saved ? [saved] : forJob(await listModels(key), 'build') // the stronger model reads handwriting better
+  const prompt = `This is a photo of a page from a travel journal. Copy out the writing on it exactly as written, as plain text.
+- Keep the writer's own words, spelling and language. Do not correct, summarise, translate or add anything.
+- Keep the paragraphs: put a blank line between them. Join lines that were only broken by the edge of the page.
+- If the page has a date or a heading at the top, put it on the first line.
+- Write [?] in place of a word you cannot read.
+- Ignore doodles, page numbers and anything that is not writing.
+Answer with the text only. If there is no writing on the page, answer exactly: NOTHING`
+  let last = ''
+  for (const model of models) {
+    const stop = new AbortController()
+    const timer = window.setTimeout(() => stop.abort(), 60000)
+    let res: Response
+    try {
+      res = await fetch(`${BASE}/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/jpeg', data } }, { text: prompt }] }], generationConfig: { temperature: 0 } }), signal: stop.signal })
+    } catch (e) {
+      if (stop.signal.aborted) throw new AiError('Reading the page took too long. Try again in a moment.')
+      throw e
+    } finally {
+      window.clearTimeout(timer)
+    }
+    if (res.ok) {
+      const body = await res.json()
+      const text = ((body?.candidates?.[0]?.content?.parts ?? []) as { text?: string; thought?: boolean }[]).filter((p) => !p.thought).map((p) => p.text ?? '').join('').trim()
+      write(`${MODEL}:read`, model)
+      if (!text || /^NOTHING\.?$/i.test(text)) throw new AiError('No writing could be found on that picture.')
+      return text
+    }
+    last = explain(res.status, await res.text().catch(() => ''))
+    if (res.status === 402 || (res.status === 400 && /API key/i.test(last))) throw new AiError(last)
+  }
+  if (saved) {
+    write(`${MODEL}:read`, '')
+    return readWrittenPage(file)
+  }
+  throw new AiError(last || 'Gemini could not be reached.')
 }
