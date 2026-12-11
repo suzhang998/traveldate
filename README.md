@@ -129,6 +129,24 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
 - **Connections.** Settings ends with a Connections panel: database, live
   sync, storage used, and a "Check now" that tests each outside service from
   your device.
+- **The Planner.** "Planner" in the top bar builds a trip quickly: pick the
+  cities in order, set the nights, choose how you arrive at each, and
+  "Create the plan" opens it as a normal trip. It can also start from a plan
+  PDF and let you adjust cities, nights and the first day before saving;
+  places and journeys read from the PDF move with the dates.
+- **The day's brief.** While a trip is under way, the top of the dashboard
+  shows today: the weather where you sleep tonight (with wind and UV), the
+  day's journeys and that day's planned places, what to wear and what not to
+  forget. Before a trip it sits lower down as a preview of day one, and the
+  arrows step through the other days. The rules are in `src/lib/advice.ts`.
+- **Booking links.** Each trip has a "Booking links" panel: flight searches,
+  a stay in each city (Booking.com, Airbnb, Hotels.com, Google Hotels), the
+  way between cities (Rome2rio, Google Maps transit, the national rail
+  operator where there is one) and things to do, each opening the site with
+  the trip's places and dates filled in. Open on upcoming trips, folded on
+  past ones. The link formats are in `src/lib/bookingLinks.ts`.
+- **Hotel pictures from Google.** With `VITE_GOOGLE_MAPS_KEY` set (see
+  `DEPLOY.md`), a stay with a hotel name gets its picture from Google Places.
 - **A trip from a plan PDF.** "From a plan PDF" (on the dashboard and the
   Trips page) reads a day-by-day itinerary and adds it as a trip straight
   away: its cities, dates, hotels, trains and buses, places and flights. A
@@ -264,6 +282,9 @@ src/
     geo.ts              country shapes, distances, place search
     airportSearch.ts    finding airports by city, name or code
     themes.ts           backgrounds drawn from a trip's title and story
+    advice.ts           what to wear and what to carry, from weather and journeys
+    bookingLinks.ts     booking-site links filled in with a trip's cities and dates
+    googlePlaces.ts     hotel pictures from Google Places (optional key)
   components/
     WorldMap.tsx        the globe and flat map
     trip.tsx            boarding passes, journey card, stays, places and their forms
@@ -275,7 +296,7 @@ src/
     MiniMap.tsx         the small country and neighbourhood maps
     players.tsx         story cards and the film
     Lightbox.tsx, MomentForm.tsx, Uploader.tsx, ui.tsx
-  pages/                Home (the dashboard), MapPage, Moments (trips), HowWeMet, Review, Settings, Login
+  pages/                Home (the dashboard), MapPage, Moments (trips), Planner, HowWeMet, Review, Settings, Login
   styles.css            all styling and design tokens
 supabase/schema.sql     tables, bucket and access rules
 ```

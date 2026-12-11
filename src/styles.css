@@ -165,7 +165,7 @@ button.photo { transition: transform 0.2s ease; }
 .wordmark { font-size: 1.35rem; font-weight: 800; font-stretch: 85%; text-decoration: none; letter-spacing: -0.02em; white-space: nowrap; }
 .wordmark em { font-style: normal; color: var(--pink); }
 .nav-links { display: flex; gap: 0.3rem; margin-left: auto; }
-.nav-links a { text-decoration: none; font-size: 0.93rem; font-weight: 600; padding: 0.42rem 0.9rem; border-radius: 999px; color: rgba(255, 255, 255, 0.78); }
+.nav-links a { text-decoration: none; font-size: 0.93rem; font-weight: 600; padding: 0.42rem 0.8rem; border-radius: 999px; color: rgba(255, 255, 255, 0.78); }
 .nav-links a:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
 .nav-links a.is-current { background: var(--sun); color: var(--ink); }
 .nav .icon-btn:hover, .nav-settings.is-current { background: rgba(255, 255, 255, 0.16); }
@@ -262,6 +262,36 @@ button.photo { transition: transform 0.2s ease; }
 .w-door:hover { transform: translateY(-3px) rotate(-0.6deg); }
 .door-icon { margin-bottom: auto; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); }
 .door-name { font-size: 1.5rem; font-weight: 800; font-stretch: 85%; line-height: 1.05; letter-spacing: -0.02em; }
+
+/* The day's brief: weather, journeys, what to wear, what to carry */
+.w-today { grid-column: span 12; background: var(--card); color: var(--ink); padding: 1.5rem 1.6rem 1.6rem; }
+.w-today.is-active { box-shadow: inset 0 0 0 4px var(--sun); }
+.today-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.1rem; }
+.today-head h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 800; font-stretch: 84%; line-height: 1.02; letter-spacing: -0.02em; margin-top: 0.2rem; }
+.today-head .w-label { color: var(--violet); }
+.today-step { display: flex; align-items: center; gap: 0.2rem; }
+.today-step .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.today-step .chip-btn { margin-left: 0.6rem; }
+.today-date { display: grid; justify-items: center; min-width: 6.2rem; font-weight: 780; line-height: 1.15; }
+.today-date small { font-size: 0.72rem; font-weight: 650; color: var(--ink-2); }
+.today-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.today-col { padding: 1.1rem 1.2rem 1.2rem; border-radius: var(--r-md); background: var(--pink-soft); min-width: 0; }
+.today-col.today-day { background: var(--azure-soft); }
+.today-col:last-child { background: var(--sun-soft); }
+.today-col h3 { font-size: 1.12rem; font-weight: 800; margin-bottom: 0.8rem; }
+.today-weather { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 0.2rem 0.8rem; margin-bottom: 1rem; }
+.today-weather .sky { width: 56px; height: 56px; }
+.today-temp { font-weight: 800; font-stretch: 75%; font-size: 3rem; line-height: 0.9; letter-spacing: -0.03em; }
+.today-temp span { margin-left: 0.4rem; font-size: 0.45em; font-stretch: 100%; letter-spacing: 0; color: var(--ink-2); }
+.today-sky { font-weight: 700; line-height: 1.25; }
+.today-sky small, .today-journeys small { display: block; font-size: 0.78rem; font-weight: 600; color: var(--ink-2); }
+.today-weather-note { font-weight: 600; color: var(--ink-2); margin-bottom: 1rem; }
+.today-journeys, .tips { display: grid; gap: 0.6rem; }
+.today-journeys li, .tips li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.7rem; align-items: start; font-size: 0.95rem; font-weight: 600; line-height: 1.35; }
+.today-journeys li.is-none { display: block; color: var(--ink-2); }
+.tip-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--c, #fff); color: var(--ink); }
+.tips .c-violet .tip-icon { color: #fff; }
+.today-journeys .tip-icon { background: #fff; }
 
 /* Dates to remember */
 .w-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.9rem; }
@@ -550,7 +580,7 @@ button.photo { transition: transform 0.2s ease; }
 .place-pic img { width: 100%; height: 100%; object-fit: cover; }
 button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg); }
 .place-pic.is-web { position: relative; }
-.place-pic-src { position: absolute; left: 0; right: 0; bottom: 0; padding: 0.12rem 0; background: rgba(18, 16, 47, 0.72); color: #fff; font-size: 0.6rem; font-weight: 700; text-align: center; letter-spacing: 0.02em; }
+.place-pic-src { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0.12rem 0.2rem; background: rgba(18, 16, 47, 0.72); color: #fff; font-size: 0.6rem; font-weight: 700; text-align: center; letter-spacing: 0.02em; }
 .place-pic.is-blank { background: var(--c); box-shadow: none; border-color: transparent; opacity: 0.9; }
 .place.c-violet .place-pic.is-blank { color: #fff; }
 .dayblocks { display: grid; gap: 1.3rem; }
@@ -596,6 +626,66 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
 .airpick-list button { display: grid; gap: 0.1rem; }
 .airpick-list button span:last-child { font-size: 0.82rem; color: var(--ink-2); }
 .airpick-code { display: inline-block; min-width: 2.6rem; margin-right: 0.3rem; padding: 0 0.35rem; border-radius: 6px; background: var(--azure-soft); font-weight: 800; letter-spacing: 0.04em; text-align: center; }
+
+/* ───────── Booking links ───────── */
+.booking { margin: 16px 0; border-radius: var(--r-lg); background: var(--card); overflow: hidden; }
+.booking > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.2rem 1.5rem; cursor: pointer; list-style: none; }
+.booking > summary::-webkit-details-marker { display: none; }
+.booking > summary strong { display: block; font-size: 1.35rem; font-weight: 800; font-stretch: 88%; }
+.booking > summary small { font-size: 0.9rem; font-weight: 550; color: var(--ink-2); }
+.booking > summary svg { transition: transform 0.2s; }
+.booking[open] > summary svg { transform: rotate(90deg); }
+.booking-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; padding: 0 1.2rem 0.4rem; }
+.booking-col { display: grid; align-content: start; gap: 0.7rem; padding: 1rem; border-radius: var(--r-md); background: var(--paper); }
+.booking-col h3 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.05rem; font-weight: 800; }
+.booking-col.c-violet .tip-icon { color: #fff; }
+.booking-item { display: grid; gap: 0.35rem; padding: 0.7rem 0.8rem; border-radius: 14px; background: var(--card); }
+.booking-item p { display: grid; gap: 0.05rem; }
+.booking-item p span { font-size: 0.8rem; font-weight: 600; color: var(--ink-2); }
+.booking-item ul { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.booking-item a { display: inline-block; padding: 0.22rem 0.65rem; border-radius: 999px; background: var(--paper); border: 2px solid var(--line); font-size: 0.8rem; font-weight: 700; text-decoration: none; color: var(--ink); }
+.booking-item a:hover { border-color: var(--ink); }
+.booking-hint, .booking-note { font-size: 0.82rem; font-weight: 550; color: var(--ink-2); }
+.booking-note { padding: 0.4rem 1.5rem 1.1rem; }
+
+/* ───────── Planner page ───────── */
+.planpage-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.planform { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: clamp(1.1rem, 2.4vw, 1.7rem); border-radius: var(--r-lg); background: var(--card); }
+.planform-title { font-size: 1.15rem; margin-top: 0.3rem; }
+.field.field-date { flex: 0 0 11rem; }
+.planrows { display: grid; gap: 10px; margin: 0; }
+.planrow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.8rem; align-items: start; padding: 0.8rem; border-radius: var(--r-md); background: var(--paper); }
+.planrow .city-no { width: 36px; height: 36px; font-size: 1.05rem; margin-top: 3px; }
+.planrow-main { display: grid; gap: 0.5rem; min-width: 0; }
+.planrow-top { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.citypick { position: relative; flex: 1 1 12rem; min-width: 0; }
+.citypick input { width: 100%; padding: 0.6rem 0.8rem; border: 2px solid var(--line); border-radius: var(--r-sm); background: var(--card); font-weight: 650; }
+.citypick input:focus { outline: none; border-color: var(--violet); }
+.citypick.is-set input { border-color: var(--jade); padding-right: 45%; }
+.citypick-country { position: absolute; right: 0.8rem; top: 50%; transform: translateY(-50%); max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; font-weight: 650; color: #0b7a61; pointer-events: none; }
+.citypick-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; max-height: 17rem; box-shadow: 0 16px 32px -14px rgba(18, 16, 47, 0.5); }
+.citypick-more { color: var(--violet); font-weight: 650; font-size: 0.88rem; align-items: center !important; }
+.nights { display: inline-flex; align-items: center; gap: 0.1rem; padding: 2px; border-radius: 999px; background: var(--card); white-space: nowrap; font-size: 0.92rem; font-weight: 600; }
+.nights .icon-btn { width: 32px; height: 32px; }
+.nights .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.nights span { min-width: 4.6rem; text-align: center; }
+.planrow-meta { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.planrow-by { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.86rem; font-weight: 600; color: var(--ink-2); }
+.planrow-by select { padding: 0.2rem 0.5rem; border: 2px solid var(--line); border-radius: 999px; background: var(--card); font-size: 0.84rem; font-weight: 650; color: var(--ink); }
+.planrow-found { font-size: 0.86rem; font-weight: 550; line-height: 1.4; color: var(--ink-2); }
+.planform-flights { display: flex; gap: 0.4rem; align-items: baseline; }
+.planform-foot { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 0.3rem; }
+.planform-foot .muted { font-size: 0.88rem; font-weight: 550; }
+.plan-report { margin-bottom: 16px; padding: 1rem 1.2rem; border-radius: var(--r-md); background: var(--jade-soft); display: grid; gap: 0.2rem; font-weight: 600; }
+.plan-report-file { font-size: 0.82rem; font-weight: 750; color: #0b6b55; }
+.planpreview { position: sticky; top: calc(var(--nav-h) + 16px); border-radius: var(--r-lg); overflow: hidden; background: var(--card); }
+.planpreview-map { position: relative; height: 380px; background: #3d95ff; }
+.planpreview-map .mapcard-empty { color: #fff; }
+.planpreview-text { padding: 1rem 1.3rem 1.2rem; }
+.planpreview-total { font-size: 1.4rem; font-weight: 800; font-stretch: 86%; letter-spacing: -0.015em; }
+.mm-route { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-dasharray: 2 7; stroke-linecap: round; }
+.mm-stop { fill: var(--sun); stroke: var(--ink); stroke-width: 2.5; }
+.mm-stop-no { font-family: var(--font); font-size: 12px; font-weight: 800; fill: var(--ink); }
 
 /* ───────── A trip from a plan PDF ───────── */
 .pdftrip { display: grid; gap: 0.9rem; }
@@ -980,6 +1070,10 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
   .pass-grid { grid-template-columns: 1fr; }
   .plan-pair { grid-template-columns: 1fr; }
   .country { grid-template-columns: 1fr; }
+  .planpage-grid { grid-template-columns: 1fr; }
+  .planpreview { position: static; }
+  .planpreview-map { height: 280px; }
+  .today-body { grid-template-columns: 1fr; }
   .place-thumb { width: 68px; height: 68px; }
   .country-map { min-height: 360px; }
   .country-panel { max-height: none; }
@@ -991,7 +1085,7 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
   .nav-links { display: none; }
   .nav { justify-content: space-between; }
   .tabbar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: grid; grid-template-columns: repeat(5, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: grid; grid-template-columns: repeat(6, 1fr);
     padding: 0.35rem 0.3rem calc(0.35rem + env(safe-area-inset-bottom)); background: var(--ink);
   }
   .tabbar a { display: grid; justify-items: center; gap: 0.1rem; padding: 0.35rem 0; border-radius: 14px; text-decoration: none; font-size: 0.72rem; font-weight: 650; color: rgba(255, 255, 255, 0.7); }

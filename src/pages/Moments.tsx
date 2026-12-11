@@ -5,6 +5,7 @@ import { go } from '../lib/router'
 import { isUpcoming } from '../lib/stats'
 import { momentColor, type ColorName } from '../lib/colors'
 import { themeFor, THEME_NAMES } from '../lib/themes'
+import { BookingLinks } from '../components/booking'
 import { byCountry, cityNights, duration, mediaForCity, modeOf, staysForCity, type CityGroup, type CountryGroup } from '../lib/cities'
 import { daysBetween, fmtDate, fmtRange, hashStr, plural } from '../lib/util'
 import { Lightbox } from '../components/Lightbox'
@@ -419,6 +420,8 @@ export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {
           </div>
         )}
       </section>
+
+      <BookingLinks moment={moment} open={isUpcoming(moment)} />
 
       <CityPlanner moment={moment} focusCity={cityId} />
 

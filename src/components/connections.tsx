@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
-import { megabytes, probe, SERVICES, STORAGE_LIMIT_GB, type ProbeResult } from '../lib/services'
+import { GOOGLE_KEY, megabytes, probe, SERVICES, STORAGE_LIMIT_GB, type ProbeResult } from '../lib/services'
 import { plural } from '../lib/util'
 
 /**
@@ -75,6 +75,13 @@ export function Connections() {
                 <span style={{ width: `${Math.max(1, share * 100)}%` }} />
               </span>
             )}
+          </div>
+        </li>
+        <li className={`conn ${GOOGLE_KEY ? 'is-ok' : 'is-off'}`}>
+          <span className="conn-dot" aria-hidden="true" />
+          <div>
+            <strong>Hotel pictures</strong>
+            <span>{GOOGLE_KEY ? 'Google Places key is set. A stay with a hotel name gets its picture from Google Maps.' : 'Google Places is not set up (optional). Stays use your own photo, or Wikipedia for well-known hotels. DEPLOY.md has the steps.'}</span>
           </div>
         </li>
         {SERVICES.map((s) => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { CityStop, Flight, Media, Moment, Stay, Who } from '../lib/types'
 import { findPlacePic, type PlacePic } from '../lib/placePics'
+import { findGooglePhoto } from '../lib/googlePlaces'
 import { cityOfStay } from '../lib/cities'
 import { useStore } from '../lib/store'
 import { findAirport } from '../lib/geo'
@@ -515,7 +516,10 @@ function StayPic({ stay, own, onOpen }: { stay: Stay; own: Media | null; onOpen?
     setBroken(false)
     if (own || isAddress) return
     let live = true
-    findPlacePic(stay.name, stay.city)
+    // Google Places first when a key is set (it knows almost every hotel), then the free sources.
+    findGooglePhoto(stay.name, stay.city)
+      .catch(() => null)
+      .then((pic) => pic ?? findPlacePic(stay.name, stay.city))
       .then((pic) => live && setWeb(pic))
       .catch(() => {})
     return () => {
@@ -532,9 +536,9 @@ function StayPic({ stay, own, onOpen }: { stay: Stay; own: Media | null; onOpen?
   }
   if (web && !broken) {
     return (
-      <a className="stay-pic is-web" href={web.page} target="_blank" rel="noreferrer" title={`Photo from ${web.source}: ${web.title}. Open its page for the author and licence.`}>
-        <img src={web.url} alt={`${stay.name}, from ${web.source}`} loading="lazy" onError={() => setBroken(true)} />
-        <span className="place-pic-src">{web.source === 'Wikimedia Commons' ? 'Commons' : web.source}</span>
+      <a className="stay-pic is-web" href={web.page} target="_blank" rel="noreferrer" title={`Photo from ${web.source}: ${web.title}${web.credit ? `, by ${web.credit}` : ''}. Open its page for the author and licence.`}>
+        <img src={web.url} alt={`${stay.name}, from ${web.source}`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" onError={() => setBroken(true)} />
+        <span className="place-pic-src">{web.source === 'Wikimedia Commons' ? 'Commons' : web.source === 'Google Maps' ? `Google${web.credit ? ` · ${web.credit}` : ''}` : web.source}</span>
       </a>
     )
   }

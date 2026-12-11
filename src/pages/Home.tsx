@@ -9,6 +9,7 @@ import { WorldMap } from '../components/WorldMap'
 import { MomentForm } from '../components/MomentForm'
 import { DatesWidget } from '../components/dates'
 import { PdfTripButton } from '../components/PdfTrip'
+import { TodayWidget } from '../components/today'
 import { daysUntil } from '../components/trip'
 import { Icon, Link, Photo } from '../components/ui'
 
@@ -53,6 +54,9 @@ export function Home() {
       </header>
 
       <div className="grid">
+        {/* While a trip is under way, the day's brief leads the page. */}
+        <TodayWidget show="active" />
+
         {/* Next trip */}
         <section className="w w-next t-sun" aria-label="Next trip">
           {next ? (
@@ -160,6 +164,9 @@ export function Home() {
           <p className="count-label">{t.spots === 1 ? 'Place' : 'Places'} visited</p>
           <p className="count-note">{wishes ? `${wishes} more on the wish list` : 'ticked off the list'}</p>
         </section>
+
+        {/* Before a trip, a preview of its days sits under the counters. */}
+        <TodayWidget show="preview" />
 
         {/* Coming up */}
         <section className="w w-upcoming t-white">

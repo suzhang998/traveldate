@@ -28,8 +28,9 @@ export interface Weather {
 }
 
 // Open-Meteo, free and keyless.
-const FORECAST_VARS = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
-const PAST_VARS = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum'
+// Wind, UV and feels-like feed the day's brief on the dashboard.
+const FORECAST_VARS = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max,apparent_temperature_min'
+const PAST_VARS = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,apparent_temperature_min'
 const FORECAST_DAYS = 16
 const MAX_DAYS = 16
 const cache = new Map<string, Promise<Weather>>()

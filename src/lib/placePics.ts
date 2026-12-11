@@ -13,7 +13,7 @@ export interface PlacePic {
   url: string // thumbnail image
   page: string // the page it comes from
   title: string
-  source: 'Wikipedia' | 'Wikimedia Commons' | 'Pexels'
+  source: 'Wikipedia' | 'Wikimedia Commons' | 'Pexels' | 'Google Maps'
   credit?: string // photographer, when the source names one
 }
 

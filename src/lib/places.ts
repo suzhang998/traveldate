@@ -48,6 +48,17 @@ function countryName(row: Row): string {
 
 const toHit = (row: Row): CityHit => ({ name: row.name, country: countryName(row), lat: row.lat, lng: row.lng })
 
+/** Cities whose name starts with what was typed, then ones that contain it. Works offline. */
+export async function suggestCities(typed: string, limit = 6): Promise<CityHit[]> {
+  const q = fold(typed)
+  if (q.length < 2) return []
+  const rows = await loadCities()
+  // An exact name comes first (Porto before Porto Alegre), then the biggest cities that start with it.
+  const starts = [...rows.filter((r) => r.key === q), ...rows.filter((r) => r.key !== q && r.key.startsWith(q))]
+  const rest = starts.length < limit ? rows.filter((r) => !r.key.startsWith(q) && r.key.includes(q)) : []
+  return [...starts, ...rest].slice(0, limit).map(toHit)
+}
+
 /** Smaller towns are not in the built-in list, so this asks the online geocoder. */
 export async function searchCitiesOnline(typed: string): Promise<CityHit[]> {
   const hits = await searchPlaces(typed)

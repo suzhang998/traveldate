@@ -10,6 +10,9 @@ export const MAP_STYLE = (import.meta.env.VITE_MAP_STYLE as string | undefined) 
 /** Optional: a free Pexels key adds stock photos for places Wikipedia has no picture of. */
 export const PEXELS_KEY = (import.meta.env.VITE_PEXELS_KEY as string | undefined) || ''
 
+/** Optional: a Google Maps Platform key with the Places API (New) switched on adds hotel pictures beside stays. */
+export const GOOGLE_KEY = (import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined) || ''
+
 /** What the storage plan allows in total, for the meter in Settings. Supabase's Free plan gives 1 GB. */
 export const STORAGE_LIMIT_GB = Number(import.meta.env.VITE_STORAGE_LIMIT_GB || 1)
 

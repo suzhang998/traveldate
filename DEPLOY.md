@@ -119,6 +119,41 @@ Settings → Connections shows how much of the 1 GB is used. When it gets close:
 3. Or keep long videos elsewhere (an unlisted YouTube or a shared album) and
    put the link in the trip's story.
 
+## Hotel pictures from Google Places (optional)
+
+About 10 minutes. Google needs a billing account with a card on it, but each
+Places service has its own free monthly allowance (1,000 photo requests a
+month when this was written, and at least as many of the searches that find
+the hotel) and a two-person site uses a few dozen. Step 5 puts a hard ceiling on it so it cannot go over.
+
+1. Go to console.cloud.google.com, sign in, and create a project (any name).
+2. Open **Billing** and link a billing account to the project. Google asks
+   for a card; nothing is charged inside the free allowance.
+3. Open **APIs & Services → Library**, search for **Places API (New)** and
+   press **Enable**. It must be the one with "(New)" in its name.
+4. Open **APIs & Services → Credentials → Create credentials → API key**.
+   Then edit the key:
+   - **Application restrictions → Websites**, and add your site's addresses,
+     each ending in `/*`: `https://suzhang998.github.io/*`, plus your
+     Vercel or own-domain address if you use one, plus
+     `http://localhost:5173/*` if you run it on your computer.
+   - **API restrictions → Restrict key → Places API (New)**.
+5. Put a ceiling on use: **APIs & Services → Places API (New) → Quotas**, and
+   lower the per-day limits for "SearchTextRequest" and "GetPhotoMediaRequest"
+   to something like 100. Beyond that Google refuses requests instead of
+   billing you.
+6. Add the key to `.env.production` in the repository as a new line
+   `VITE_GOOGLE_MAPS_KEY=your-key` and commit. The site rebuilds itself.
+
+The key is visible in the page's code, which is normal for a browser key: the
+website restriction in step 4 is what stops anyone else using it.
+
+What you get: a stay whose name is a hotel ("Fairmont Le Château Frontenac")
+shows Google's first photo of it, with the photographer credited and a link to
+the place on Google Maps. A stay named by its street address, or a private
+rental, still has no picture to find; pick your own photo in the stay's form.
+Settings → Connections shows whether the key is set.
+
 ## Optional upgrades that use a key
 
 All are off until you add the variable to `.env.production` and push.

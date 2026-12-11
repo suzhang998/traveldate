@@ -5,6 +5,7 @@ import { Home } from './pages/Home'
 import { MapPage } from './pages/MapPage'
 import { MomentDetail, Moments } from './pages/Moments'
 import { HowWeMet } from './pages/HowWeMet'
+import { PlannerPage } from './pages/Planner'
 import { Review } from './pages/Review'
 import { SettingsPage } from './pages/Settings'
 import { Login } from './pages/Login'
@@ -13,6 +14,7 @@ const TABS = [
   { to: '', label: 'Dashboard', icon: 'home' },
   { to: 'map', label: 'Map', icon: 'globe' },
   { to: 'moments', label: 'Trips', icon: 'plane' },
+  { to: 'plan', label: 'Planner', icon: 'calendar' },
   { to: 'met', label: 'How we met', icon: 'chat' },
   { to: 'review', label: 'Year in review', icon: 'play' },
 ]
@@ -48,6 +50,7 @@ export function App() {
   let page
   if (section === 'map') page = <MapPage />
   else if (section === 'moments') page = route[1] ? <MomentDetail id={route[1]} cityId={route[2]} key={route[1]} /> : <Moments />
+  else if (section === 'plan') page = <PlannerPage />
   else if (section === 'met') page = <HowWeMet />
   else if (section === 'review') page = <Review />
   else if (section === 'settings') page = <SettingsPage />
