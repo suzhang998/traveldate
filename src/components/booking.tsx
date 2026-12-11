@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import type { Moment } from '../lib/types'
 import { useStore } from '../lib/store'
-import { bookingLinks, type BookGroup } from '../lib/bookingLinks'
+import { bookingLinks, type BookGroup, type BookPlan } from '../lib/bookingLinks'
 import { fmtRange, fmtShort } from '../lib/util'
 import { Icon } from './ui'
+import { Logo } from './logo'
+import { siteDomain } from '../lib/brands'
 
 const SECTIONS: { kind: BookGroup['kind']; title: string; icon: string; color: string }[] = [
   { kind: 'flight', title: 'Flights', icon: 'plane', color: 'azure' },
@@ -22,9 +23,9 @@ const nice = (detail: string) => {
  * Every booking link for a trip in one panel: flights, a stay in each city, the way between
  * cities, and things to do, each opening the booking site with this trip's places and dates.
  */
-export function BookingLinks({ moment, open }: { moment: Moment; open: boolean }) {
+export function BookingLinks({ plan, open }: { plan: BookPlan; open: boolean }) {
   const { settings } = useStore()
-  const groups = useMemo(() => bookingLinks(moment, settings), [moment, settings])
+  const groups = useMemo(() => bookingLinks(plan, settings), [plan, settings])
   if (!groups.length) return null
 
   return (
@@ -32,7 +33,7 @@ export function BookingLinks({ moment, open }: { moment: Moment; open: boolean }
       <summary>
         <span>
           <strong>Booking links</strong>
-          <small>Flights, stays, trains and things to do for this trip, with the dates filled in</small>
+          <small>Flights, stays, trains and things to do for this plan, with the dates filled in</small>
         </span>
         <Icon name="right" size={18} />
       </summary>
@@ -58,6 +59,7 @@ export function BookingLinks({ moment, open }: { moment: Moment; open: boolean }
                     {g.links.map((l) => (
                       <li key={l.site}>
                         <a href={l.url} target="_blank" rel="noreferrer">
+                          <Logo domain={l.domain ?? siteDomain(l.url)} name={l.site} size={18} />
                           {l.site}
                         </a>
                       </li>
@@ -65,7 +67,7 @@ export function BookingLinks({ moment, open }: { moment: Moment; open: boolean }
                   </ul>
                 </div>
               ))}
-              {sec.kind === 'flight' && !moment.flights.length && !settings.home_place.trim() && <p className="booking-hint">Set your home city in Settings and flight searches from home appear here.</p>}
+              {sec.kind === 'flight' && !plan.flights.length && !settings.home_place.trim() && <p className="booking-hint">Set your home city in Settings and flight searches from home appear here.</p>}
             </section>
           )
         })}

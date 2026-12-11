@@ -22,6 +22,8 @@ export interface Flight {
   confirmation: string
   /** The e-ticket number, when the ticket printed one for this passenger. */
   ticket?: string
+  /** The site or agency the flight was booked with, e.g. "Trip.com". */
+  booked_via?: string
 }
 
 export interface Stay {
@@ -34,6 +36,8 @@ export interface Stay {
   note: string
   /** One of your own photos to show beside the stay. Without one, a picture is looked up by the stay's name. */
   photo_id?: string | null
+  /** The site the stay was booked with, e.g. "Airbnb". */
+  booked_via?: string
 }
 
 export type SpotKind = 'sight' | 'food' | 'nature' | 'culture' | 'night' | 'other'

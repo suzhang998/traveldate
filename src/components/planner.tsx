@@ -1,3 +1,5 @@
+import { Logo } from './logo'
+import { brandIn } from '../lib/brands'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { CityStop, Media, Mode, Moment, Spot, SpotKind, Stay, Transport } from '../lib/types'
 import { useStore } from '../lib/store'
@@ -414,7 +416,12 @@ export function CityCard({ moment, city, index, focused }: { moment: Moment; cit
                       <span className="ride-mode">{m.label}</span>
                     </p>
                     <p className="ride-when">{rideWhen(t)}</p>
-                    {(t.operator || t.number) && <p className="ride-service">{[t.operator, t.number].filter(Boolean).join(', ')}</p>}
+                    {(t.operator || t.number) && (
+                      <p className="ride-service">
+                        {brandIn(t.operator) && <Logo domain={brandIn(t.operator)!.domain} name={t.operator} size={18} />}
+                        {[t.operator, t.number].filter(Boolean).join(', ')}
+                      </p>
+                    )}
                     {(t.seat || t.confirmation) && <p className="ride-service">{[t.seat && `Seat ${t.seat}`, t.confirmation && `Ref ${t.confirmation}`].filter(Boolean).join(', ')}</p>}
                     {t.note && <p className="ride-note">{t.note}</p>}
                   </div>

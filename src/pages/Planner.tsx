@@ -3,7 +3,11 @@ import type { Mode } from '../lib/types'
 import { useStore } from '../lib/store'
 import { go } from '../lib/router'
 import { MODES } from '../lib/cities'
-import { searchCitiesOnline, suggestCities, type CityHit } from '../lib/places'
+import { cityFinder, fold, searchCitiesOnline, suggestCities, type CityHit } from '../lib/places'
+import type { AiPlan } from '../lib/ai'
+import type { BookPlan } from '../lib/bookingLinks'
+import { AiChat } from '../components/aichat'
+import { BookingLinks } from '../components/booking'
 import { planToMoment, readPlan, type DraftCity, type DraftPlan, type DraftRide, type DraftSpot } from '../lib/planParse'
 import type { TicketFlight } from '../lib/ticket'
 import { addDays, daysBetween, fmtRange, fmtShort, plural, todayStr, uid } from '../lib/util'
@@ -128,6 +132,23 @@ export function PlannerPage() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
+  const [ai, setAi] = useState(() => {
+    try {
+      return window.localStorage.getItem('planner:ai') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleAi = () => {
+    setAi((on) => {
+      try {
+        window.localStorage.setItem('planner:ai', on ? '0' : '1')
+      } catch {
+        /* storage off */
+      }
+      return !on
+    })
+  }
 
   // Each city's dates follow from the start date and the nights before it.
   const stops = useMemo(() => {
@@ -142,6 +163,78 @@ export function PlannerPage() {
   const end = stops.length ? stops[stops.length - 1].leave : start
   const points = useMemo(() => placed.map((s): [number, number] => [s.row.city!.lng, s.row.city!.lat]), [placed])
   const oneCountry = placed.length > 0 && placed.every((s) => s.row.city!.country === placed[0].row.city!.country)
+
+  // What the assistant is told about the plan as it stands, and what the booking links are built from.
+  const asAiPlan = useMemo<AiPlan | null>(
+    () =>
+      placed.length
+        ? {
+            title,
+            start_date: start,
+            cities: placed.map((s) => ({
+              name: s.row.city!.name,
+              country: s.row.city!.country,
+              nights: s.row.nights,
+              arrive_by: s.row.mode,
+              stay: s.row.stay,
+              places: s.row.spots.map((p) => ({ name: p.name, kind: p.kind, note: p.note, day: p.day && s.row.readArrive ? Math.max(1, daysBetween(s.row.readArrive, p.day) + 1) : 0 })),
+            })),
+          }
+        : null,
+    [placed, title, start],
+  )
+  const bookPlan = useMemo<BookPlan>(
+    () => ({ start_date: start, end_date: end > start ? end : null, flights: [], cities: placed.map((s, i) => ({ name: s.row.city!.name, country: s.row.city!.country, arrive: s.arrive, leave: s.leave, transports: i > 0 ? [{ mode: s.row.mode }] : [] })) }),
+    [placed, start, end],
+  )
+  const facts = `Today is ${todayStr()}. The travellers are ${settings.name_a} and ${settings.name_b}.${settings.home_place ? ` They live in ${settings.home_place}.` : ''}`
+
+  /** Puts a plan from the assistant into the form. Returns the cities it could not find on the map. */
+  const applyAi = async (plan: AiPlan): Promise<string[]> => {
+    const { byName, toHit } = await cityFinder()
+    const missing: string[] = []
+    const next: Row[] = []
+    let day = plan.start_date || start
+    for (const c of plan.cities) {
+      const rows = byName.get(fold(c.name.replace(/[.’']/g, ''))) ?? []
+      const want = fold(c.country)
+      let hit: CityHit | null = rows.map(toHit).find((h) => want && (fold(h.country).includes(want) || want.includes(fold(h.country)))) ?? (rows[0] && !want ? toHit(rows[0]) : null)
+      if (!hit) {
+        try {
+          hit = (await searchCitiesOnline(`${c.name}, ${c.country}`))[0] ?? (await searchCitiesOnline(c.name))[0] ?? null
+        } catch {
+          hit = rows[0] ? toHit(rows[0]) : null
+        }
+      }
+      if (!hit) {
+        missing.push(c.name)
+        continue
+      }
+      const arrive = day
+      const leave = addDays(arrive, c.nights)
+      next.push({
+        key: uid(),
+        city: hit,
+        nights: c.nights,
+        mode: c.arrive_by,
+        rides: [],
+        spots: c.places.map((p) => ({ name: p.name, kind: p.kind, note: p.note, day: p.day > 0 ? [addDays(arrive, p.day - 1), leave].sort()[0] : '' })),
+        stay: c.stay,
+        stayNote: '',
+        readArrive: arrive,
+      })
+      day = leave
+    }
+    if (next.length) {
+      setRows(next)
+      setFlights([])
+      setReadStart('')
+      setReport(null)
+      if (plan.title) setTitle(plan.title)
+      if (plan.start_date) setStart(plan.start_date)
+    }
+    return missing
+  }
 
   const patch = (key: string, change: Partial<Row>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r)))
 
@@ -228,6 +321,9 @@ export function PlannerPage() {
         </div>
         <div className="page-head-actions">
           <input ref={picker} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => fromPdf(e.target.files?.[0])} />
+          <button type="button" className={`btn ${ai ? '' : 'btn-quiet'}`} onClick={toggleAi} aria-pressed={ai}>
+            <Icon name="star" size={16} /> {ai ? 'Planning with AI' : 'Use AI to plan'}
+          </button>
           <button type="button" className="btn btn-quiet" onClick={() => picker.current?.click()} disabled={reading}>
             <Icon name="ticket" size={16} /> {reading ? 'Reading the plan' : 'Start from a plan in PDF'}
           </button>
@@ -242,6 +338,8 @@ export function PlannerPage() {
           ))}
         </div>
       )}
+
+      {ai && <AiChat facts={facts} current={asAiPlan} onApply={applyAi} />}
 
       <div className="planpage-grid">
         <section className="planform">
@@ -319,7 +417,7 @@ export function PlannerPage() {
             <button type="button" className="btn" onClick={create} disabled={saving}>
               {saving ? 'Creating' : 'Create the plan'}
             </button>
-            <span className="muted">It opens as a trip, with booking links for every leg and stay.</span>
+            <span className="muted">It opens as a trip you can keep filling in. The booking links for this plan are below.</span>
           </div>
         </section>
 
@@ -359,6 +457,8 @@ export function PlannerPage() {
           </div>
         </aside>
       </div>
+
+      {placed.length > 0 && <BookingLinks plan={bookPlan} open />}
     </div>
   )
 }

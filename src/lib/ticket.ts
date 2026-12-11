@@ -1,3 +1,4 @@
+import { brandIn } from './brands'
 import type { Who } from './types'
 import { loadAirports } from './geo'
 import { cityFinder, fold } from './places'
@@ -12,6 +13,9 @@ import { addDays } from './util'
  * finds around each flight number. The form shows the result for checking before anything is saved.
  * Scanned tickets (pictures of text) contain no text to read and are reported as such.
  */
+
+/** Booking sites and agencies that print their own name on the e-tickets they issue. */
+const AGENCY_RE = /\b(trip\.com|expedia|booking\.com|kayak|priceline|makemytrip|cleartrip|kiwi\.com|edreams|hopper|travelocity|orbitz|flighthub|cheapoair|agoda|flight centre)\b/i
 
 export interface TicketFlight {
   airline: string
@@ -28,6 +32,8 @@ export interface TicketFlight {
   /** The passenger this copy is for and their e-ticket number, when the ticket lists passengers. */
   passenger?: string
   ticket?: string
+  /** The booking site or agency named on the ticket, e.g. "Trip.com". */
+  bookedVia?: string
   /** True when two passengers were found but neither name matched the names in Settings, so who is who is a guess. */
   whoGuessed?: boolean
 }
@@ -165,6 +171,9 @@ export async function parseTicket(rawLines: string[], names: { a: string; b: str
   const afterTicket = all.match(/\b\d{3}[- ]?\d{10}\s+([A-Z0-9]{5,7})\b/)
   const confirmation = ref && /[A-Z]/.test(ref[1]) && ref[1] === ref[1].toUpperCase() ? ref[1] : afterTicket && /[A-Z]/.test(afterTicket[1]) ? afterTicket[1] : ''
 
+  const agency = all.match(AGENCY_RE)?.[0]
+  const bookedVia = agency ? brandIn(agency)?.name ?? '' : ''
+
   const mentions = (name: string) => name.trim().length >= 3 && new RegExp(`\\b${name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(all)
   const hasA = mentions(names.a)
   const hasB = mentions(names.b)
@@ -228,6 +237,7 @@ export async function parseTicket(rawLines: string[], names: { a: string; b: str
       confirmation,
       who,
       ...(guessed ? { guessed } : {}),
+      ...(bookedVia ? { bookedVia } : {}),
     }
   }
 

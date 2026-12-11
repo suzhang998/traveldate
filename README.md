@@ -139,12 +139,28 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   day's journeys and that day's planned places, what to wear and what not to
   forget. Before a trip it sits lower down as a preview of day one, and the
   arrows step through the other days. The rules are in `src/lib/advice.ts`.
-- **Booking links.** Each trip has a "Booking links" panel: flight searches,
-  a stay in each city (Booking.com, Airbnb, Hotels.com, Google Hotels), the
-  way between cities (Rome2rio, Google Maps transit, the national rail
-  operator where there is one) and things to do, each opening the site with
-  the trip's places and dates filled in. Open on upcoming trips, folded on
-  past ones. The link formats are in `src/lib/bookingLinks.ts`.
+- **Booking links in the Planner.** Under the plan you are building, a
+  "Booking links" panel lists flight searches (once your home city is set in
+  Settings), a stay in each city (Booking.com, Airbnb, Hotels.com, Google
+  Hotels), the way between cities (Rome2rio, Google Maps transit, the
+  national rail operator where there is one) and things to do, each opening
+  the site with the plan's places and dates filled in. The link formats are
+  in `src/lib/bookingLinks.ts`.
+- **Company logos.** Booking links, boarding passes, stays and rides show the
+  company's own logo: Trip.com, Airbnb, Booking.com, the airline (from the
+  flight number), VIA Rail and other operators. Flights and stays have a
+  "Booked with" field, and a ticket PDF issued by a booking site fills it in.
+  No logo is stored in this project: each one is the icon the company
+  publishes for its own website, fetched by the browser from Google's icon
+  service (DuckDuckGo's as a fallback). Only the company's web address is
+  sent. Where no icon is found, the company's initial shows instead. Names
+  and airline codes are matched in `src/lib/brands.ts`.
+- **Use AI to plan.** The Planner has a chat that runs on Google's Gemini
+  free tier. Describe the trip and it proposes cities, nights and places by
+  day; "Put it in the planner" fills the form, and you can keep asking for
+  changes. The key is pasted in Settings and stays in that browser; see
+  `DEPLOY.md` for the setup and why the key must not go in the repository.
+  The prompt and the reply format are in `src/lib/ai.ts`.
 - **Hotel pictures from Google.** With `VITE_GOOGLE_MAPS_KEY` set (see
   `DEPLOY.md`), a stay with a hotel name gets its picture from Google Places.
 - **A trip from a plan PDF.** "From a plan PDF" (on the dashboard and the
@@ -283,7 +299,9 @@ src/
     airportSearch.ts    finding airports by city, name or code
     themes.ts           backgrounds drawn from a trip's title and story
     advice.ts           what to wear and what to carry, from weather and journeys
-    bookingLinks.ts     booking-site links filled in with a trip's cities and dates
+    bookingLinks.ts     booking-site links filled in with a plan's cities and dates
+    ai.ts               the Gemini planning assistant (key kept in the browser)
+    brands.ts           which company a booking belongs to, for its logo
     googlePlaces.ts     hotel pictures from Google Places (optional key)
   components/
     WorldMap.tsx        the globe and flat map

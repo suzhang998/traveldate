@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useStore } from '../lib/store'
 import { searchPlaces, type PlaceHit } from '../lib/geo'
 import { Connections } from '../components/connections'
+import { AiSettings } from '../components/aisettings'
 
 export function SettingsPage() {
   const { settings, saveSettings, signOut, say, mode, user } = useStore()
@@ -138,6 +139,7 @@ export function SettingsPage() {
         )}
       </section>
 
+      <AiSettings />
       <Connections />
     </div>
   )

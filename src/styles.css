@@ -627,6 +627,42 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
 .airpick-list button span:last-child { font-size: 0.82rem; color: var(--ink-2); }
 .airpick-code { display: inline-block; min-width: 2.6rem; margin-right: 0.3rem; padding: 0 0.35rem; border-radius: 6px; background: var(--azure-soft); font-weight: 800; letter-spacing: 0.04em; text-align: center; }
 
+.ai-form { display: flex; align-items: flex-end; gap: 0.6rem; flex-wrap: wrap; }
+.ai-form .field { flex: 1 1 16rem; }
+.ai-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.ai-ok { font-weight: 650; color: #0b6b55; }
+.ai-help { font-size: 0.86rem; line-height: 1.45; color: var(--ink-2); }
+
+/* ───────── Planning chat ───────── */
+.aichat { display: grid; gap: 0.8rem; margin-bottom: 16px; padding: 1.2rem; border-radius: var(--r-lg); background: var(--ink); color: #fff; }
+.aichat.is-off { background: var(--card); color: var(--ink); }
+.aichat.is-off a { font-weight: 700; color: var(--violet); }
+.aichat-log { display: grid; align-content: start; gap: 0.6rem; max-height: 22rem; overflow-y: auto; padding-right: 0.3rem; }
+.aichat-empty { display: grid; gap: 0.8rem; }
+.aichat-empty p { max-width: 44rem; font-weight: 550; opacity: 0.92; }
+.aichat-empty ul { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.aichat-empty .chip-btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.45); }
+.aichat-msg { max-width: min(46rem, 88%); padding: 0.7rem 0.95rem; border-radius: 18px; font-weight: 550; line-height: 1.45; white-space: pre-wrap; }
+.aichat-msg.is-user { justify-self: end; background: var(--sun); color: var(--ink); border-bottom-right-radius: 6px; }
+.aichat-msg.is-model { justify-self: start; background: #fff; color: var(--ink); border-bottom-left-radius: 6px; }
+.aichat-msg.is-wait { opacity: 0.75; }
+.aichat-plan { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 2px dotted var(--line); white-space: normal; }
+.aichat-plan span { flex: 1 1 14rem; font-size: 0.86rem; font-weight: 650; color: var(--ink-2); }
+.aichat-form { display: flex; gap: 0.5rem; }
+.aichat-form input { flex: 1; min-width: 0; padding: 0.7rem 1rem; border: 0; border-radius: 999px; font-weight: 600; }
+.aichat .form-error { background: #fff; padding: 0.5rem 0.8rem; border-radius: 12px; }
+.aichat-note { font-size: 0.76rem; font-weight: 500; opacity: 0.75; max-width: 60rem; }
+
+/* Company logos: each company's own site icon, on a white tile so it reads on any colour */
+.logo { flex: none; display: inline-block; border-radius: 6px; background: #fff; object-fit: contain; vertical-align: -0.22em; }
+.logo-letter { display: inline-grid; place-items: center; background: var(--ink); color: #fff; font-weight: 800; line-height: 1; }
+.pass-airline { display: inline-flex; align-items: center; gap: 0.45rem; }
+.pass-via, .stay-via, .ride-service { display: flex; align-items: center; gap: 0.4rem; }
+.stay-name .logo { margin-right: 0.4rem; }
+.stay-text .stay-via { margin-top: 0.35rem; font-weight: 650; color: var(--ink); }
+.viafield { display: flex; align-items: center; gap: 0.5rem; }
+.viafield input { flex: 1; min-width: 0; }
+
 /* ───────── Booking links ───────── */
 .booking { margin: 16px 0; border-radius: var(--r-lg); background: var(--card); overflow: hidden; }
 .booking > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.2rem 1.5rem; cursor: pointer; list-style: none; }
@@ -643,7 +679,7 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
 .booking-item p { display: grid; gap: 0.05rem; }
 .booking-item p span { font-size: 0.8rem; font-weight: 600; color: var(--ink-2); }
 .booking-item ul { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.booking-item a { display: inline-block; padding: 0.22rem 0.65rem; border-radius: 999px; background: var(--paper); border: 2px solid var(--line); font-size: 0.8rem; font-weight: 700; text-decoration: none; color: var(--ink); }
+.booking-item a { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.22rem 0.7rem 0.22rem 0.3rem; border-radius: 999px; background: var(--paper); border: 2px solid var(--line); font-size: 0.8rem; font-weight: 700; text-decoration: none; color: var(--ink); }
 .booking-item a:hover { border-color: var(--ink); }
 .booking-hint, .booking-note { font-size: 0.82rem; font-weight: 550; color: var(--ink-2); }
 .booking-note { padding: 0.4rem 1.5rem 1.1rem; }

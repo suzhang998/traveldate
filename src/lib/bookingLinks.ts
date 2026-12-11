@@ -1,4 +1,12 @@
-import type { Moment, Settings } from './types'
+import type { Mode, Settings } from './types'
+
+/** What the links are built from: a saved trip fits this, and so does a plan still in the Planner. */
+export interface BookPlan {
+  start_date: string
+  end_date: string | null
+  flights: { from: string; to: string; from_city: string; to_city: string; depart: string; number: string }[]
+  cities: { name: string; country: string; arrive: string; leave: string; transports: { mode: Mode }[] }[]
+}
 
 /**
  * Ready-made links to the sites where a trip gets booked, filled in with the trip's own cities
@@ -11,6 +19,8 @@ import type { Moment, Settings } from './types'
 export interface BookLink {
   site: string
   url: string
+  /** The site whose logo to show, when it is not simply the link's own address. */
+  domain?: string
 }
 
 export interface BookGroup {
@@ -47,11 +57,14 @@ function flightLinks(from: string, to: string, date: string, codes?: [string, st
   if (codes) {
     links.push({ site: 'Skyscanner', url: `https://www.skyscanner.net/transport/flights/${codes[0].toLowerCase()}/${codes[1].toLowerCase()}/${yymmdd(date)}/` })
     links.push({ site: 'Kayak', url: `https://www.kayak.com/flights/${codes[0]}-${codes[1]}/${date}` })
+    links.push({ site: 'Trip.com', url: `https://www.trip.com/flights/showfarefirst?dcity=${codes[0].toLowerCase()}&acity=${codes[1].toLowerCase()}&ddate=${date}&triptype=ow&class=y&quantity=2` })
+  } else {
+    links.push({ site: 'Trip.com', url: 'https://www.trip.com/flights/' })
   }
   return links
 }
 
-export function bookingLinks(m: Moment, settings: Settings): BookGroup[] {
+export function bookingLinks(m: BookPlan, settings: Settings): BookGroup[] {
   const groups: BookGroup[] = []
   const cities = m.cities
   if (!cities.length) return groups
@@ -84,6 +97,7 @@ export function bookingLinks(m: Moment, settings: Settings): BookGroup[] {
       links: [
         { site: 'Booking.com', url: `https://www.booking.com/searchresults.html?ss=${q(place)}&checkin=${c.arrive}&checkout=${c.leave}&group_adults=2&no_rooms=1` },
         { site: 'Airbnb', url: `https://www.airbnb.com/s/${q(place)}/homes?checkin=${c.arrive}&checkout=${c.leave}&adults=2` },
+        { site: 'Trip.com', url: `https://www.trip.com/hotels/list?cityName=${q(c.name)}&checkin=${c.arrive.replace(/-/g, '/')}&checkout=${c.leave.replace(/-/g, '/')}&adult=2` },
         { site: 'Hotels.com', url: `https://www.hotels.com/Hotel-Search?destination=${q(place)}&startDate=${c.arrive}&endDate=${c.leave}&adults=2` },
         { site: 'Google Hotels', url: `https://www.google.com/travel/search?q=${q(`hotels in ${place}`)}` },
       ],
@@ -97,7 +111,7 @@ export function bookingLinks(m: Moment, settings: Settings): BookGroup[] {
     const mode = b.transports[0]?.mode
     const links: BookLink[] = [
       { site: 'Rome2rio (all ways)', url: `https://www.rome2rio.com/map/${q(`${a.name}, ${a.country}`)}/${q(`${b.name}, ${b.country}`)}` },
-      { site: 'Google Maps transit', url: `https://www.google.com/maps/dir/?api=1&origin=${q(`${a.name}, ${a.country}`)}&destination=${q(`${b.name}, ${b.country}`)}&travelmode=transit` },
+      { site: 'Google Maps transit', domain: 'maps.google.com', url: `https://www.google.com/maps/dir/?api=1&origin=${q(`${a.name}, ${a.country}`)}&destination=${q(`${b.name}, ${b.country}`)}&travelmode=transit` },
     ]
     const rail = a.country === b.country ? RAIL.find(([re]) => re.test(b.country)) : undefined
     if (rail && mode !== 'flight' && mode !== 'car') links.push({ site: rail[1], url: rail[2] })

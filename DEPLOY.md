@@ -154,6 +154,41 @@ the place on Google Maps. A stay named by its street address, or a private
 rental, still has no picture to find; pick your own photo in the stay's form.
 Settings → Connections shows whether the key is set.
 
+## The planning assistant (Gemini, optional)
+
+"Use AI to plan" in the Planner is a chat that proposes cities, nights and
+places by day and fills the planner for you. It runs on Google's Gemini API
+free tier, called from your browser.
+
+1. Go to aistudio.google.com, sign in, and choose **Get API key → Create API
+   key**. Let it create a **new project** for the key rather than reusing the
+   project that holds your Maps key (see the warning below).
+2. On the live site, open **Settings → Planning assistant**, paste the key
+   and press **Save the key**. It checks the key and tells you which model it
+   will use.
+3. Open **Planner → Use AI to plan** and start typing.
+
+Each of you pastes the key once on each device. It is kept in that browser
+only: not in the repository, not in the page's code, not in the database.
+
+**Do not add the Gemini key to `.env.production` or any file in the
+repository.** Unlike the Maps key, a Gemini key is a password: anything in a
+public repository or built into the page can be copied, and Google blocks
+Gemini keys it finds published.
+
+**Keep the Maps key and the Gemini key apart.** A Google API key that is not
+restricted to specific APIs can call every API enabled in its project. If the
+Gemini API is enabled in the same project as the Maps key that sits publicly
+in `.env.production`, that public key could be used for Gemini too. Two things
+prevent it, and it is worth doing both: restrict the Maps key to **Places API
+(New)** only, and create the Gemini key in a different project.
+
+What to know about the free tier: the limits are per key and are shown in AI
+Studio; when they run out the chat says so and works again after the limit
+resets. On the free tier Google may use what you send to improve its
+products, so the chat is sent only what you type and the plan in the Planner,
+and you should keep booking references and personal details out of it.
+
 ## Optional upgrades that use a key
 
 All are off until you add the variable to `.env.production` and push.

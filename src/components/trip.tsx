@@ -1,3 +1,5 @@
+import { Logo } from './logo'
+import { BOOKED_WITH, airlineBrand, brandIn } from '../lib/brands'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { CityStop, Flight, Media, Moment, Stay, Who } from '../lib/types'
 import { findPlacePic, type PlacePic } from '../lib/placePics'
@@ -28,15 +30,37 @@ export function countdownLabel(m: Moment): string {
 
 /* ───────── Flights ───────── */
 
+/** "Booked with": pick a site from the list or type any other name. Its logo then shows beside the booking. */
+function BookedWithField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const brand = brandIn(value)
+  return (
+    <label className="field">
+      <span>Booked with (optional)</span>
+      <span className="viafield">
+        {brand && <Logo domain={brand.domain} name={brand.name} size={20} />}
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Trip.com, Airbnb, the airline" maxLength={40} list="booked-with" />
+      </span>
+      <datalist id="booked-with">
+        {BOOKED_WITH.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+    </label>
+  )
+}
+
 export function BoardingPass({ flight, onEdit }: { flight: Flight; onEdit?: () => void }) {
   const { settings } = useStore()
   const km = Math.round(flightKm(flight))
+  const air = airlineBrand(flight.number, flight.airline)
+  const via = flight.booked_via ? brandIn(flight.booked_via) : null
   return (
     <article className={`pass who-${flight.who}`}>
       <div className="pass-main">
         <p className="pass-top">
           <span className="pass-who">{whoLabel(flight.who, settings)}</span>
-          <span>
+          <span className="pass-airline">
+            {air && <Logo domain={air.domain} name={air.name} size={22} />}
             {flight.airline || 'Flight'} <span className="pass-no">{flight.number}</span>
           </span>
         </p>
@@ -88,6 +112,15 @@ export function BoardingPass({ flight, onEdit }: { flight: Flight; onEdit?: () =
             <div>
               <dt>E-ticket</dt>
               <dd className="pass-ticket">{flight.ticket}</dd>
+            </div>
+          )}
+          {flight.booked_via && (
+            <div>
+              <dt>Booked with</dt>
+              <dd className="pass-via">
+                {via && <Logo domain={via.domain} name={via.name} size={18} />}
+                {flight.booked_via}
+              </dd>
             </div>
           )}
         </dl>
@@ -221,6 +254,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
   const [seat, setSeat] = useState(flight?.seat ?? '')
   const [confirmation, setConfirmation] = useState(flight?.confirmation ?? '')
   const [ticket, setTicket] = useState(flight?.ticket ?? '')
+  const [bookedVia, setBookedVia] = useState(flight?.booked_via ?? '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [reading, setReading] = useState(false)
@@ -251,6 +285,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
     setSeat(t.seat)
     setConfirmation(t.confirmation)
     setTicket(t.ticket ?? '')
+    if (t.bookedVia) setBookedVia(t.bookedVia)
     if (t.who) setWho(t.who)
     const missing = [!t.number && 'flight number', (!t.from || !t.to) && 'airports', !t.depart && 'date', !t.arrive && 'arrival time'].filter(Boolean)
     if (t.guessed && t.from && t.to) return setTicketNote(`Filled in from the ticket. It printed no airport codes, so ${t.from} and ${t.to} were picked from the city names. Check them.`)
@@ -298,7 +333,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
         id: uid(), who: t.who ?? who, airline: t.airline, number: t.number,
         from: t.from, from_city: x?.name ?? '', from_lat: x?.lat ?? null, from_lng: x?.lng ?? null,
         to: t.to, to_city: y?.name ?? '', to_lat: y?.lat ?? null, to_lng: y?.lng ?? null,
-        depart: t.depart || `${moment.start_date}T09:00`, arrive: t.arrive, seat: t.seat, confirmation: t.confirmation, ...(t.ticket ? { ticket: t.ticket } : {}),
+        depart: t.depart || `${moment.start_date}T09:00`, arrive: t.arrive, seat: t.seat, confirmation: t.confirmation, ...(t.ticket ? { ticket: t.ticket } : {}), ...(t.bookedVia ? { booked_via: t.bookedVia } : {}),
       })
     }
     if (!made.length) return setError('None of those flights had both airports, so pick one and fill in the rest.')
@@ -327,6 +362,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
       seat: seat.trim(),
       confirmation: confirmation.trim().toUpperCase(),
       ...(ticket.trim() ? { ticket: ticket.trim() } : {}),
+      ...(bookedVia.trim() ? { booked_via: bookedVia.trim() } : {}),
     }
     save([...moment.flights.filter((x) => x.id !== f.id), f], flight ? 'Flight saved' : 'Flight added')
   }
@@ -420,10 +456,13 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
             <input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} placeholder="K7XQ2M" maxLength={12} />
           </label>
         </div>
-        <label className="field">
-          <span>E-ticket number (optional)</span>
-          <input value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="014-2340576174" maxLength={20} />
-        </label>
+        <div className="row">
+          <label className="field">
+            <span>E-ticket number (optional)</span>
+            <input value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="014-2340576174" maxLength={20} />
+          </label>
+          <BookedWithField value={bookedVia} onChange={setBookedVia} />
+        </div>
 
         {error && <p className="form-error" role="alert">{error}</p>}
         <footer className="form-foot">
@@ -551,16 +590,27 @@ function StayPic({ stay, own, onOpen }: { stay: Stay; own: Media | null; onOpen?
 
 export function StayCard({ stay, onEdit, own = null, onOpen }: { stay: Stay; onEdit?: () => void; own?: Media | null; onOpen?: (m: Media) => void }) {
   const nights = nightsOf(stay)
+  const via = stay.booked_via ? brandIn(stay.booked_via) : null
+  const named = brandIn(`${stay.name} ${stay.note}`)
   return (
     <article className="stay">
       <StayPic stay={stay} own={own} onOpen={onOpen} />
       <div className="stay-text">
-        <h5 className="stay-name">{stay.name}</h5>
+        <h5 className="stay-name">
+          {!stay.booked_via && named && <Logo domain={named.domain} name={named.name} size={20} />}
+          {stay.name}
+        </h5>
         <p>{stay.city}</p>
         <p className="stay-dates">
           {fmtShort(stay.check_in)} to {fmtShort(stay.check_out)}
         </p>
         {stay.note && <p className="stay-note">{stay.note}</p>}
+        {stay.booked_via && (
+          <p className="stay-via">
+            {via && <Logo domain={via.domain} name={via.name} size={18} />}
+            Booked with {stay.booked_via}
+          </p>
+        )}
       </div>
       <div className="stay-side">
         {nights > 0 && <span className="stay-nights">{plural(nights, 'night')}</span>}
@@ -588,6 +638,7 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
   const [checkOut, setCheckOut] = useState(stay?.check_out ?? (home.leave !== home.arrive ? home.leave : ''))
   const [confirmation, setConfirmation] = useState(stay?.confirmation ?? '')
   const [note, setNote] = useState(stay?.note ?? '')
+  const [bookedVia, setBookedVia] = useState(stay?.booked_via ?? '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -607,7 +658,7 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
     e.preventDefault()
     if (!name.trim()) return setError('Add the name of the place you stayed.')
     if (checkOut && checkOut < checkIn) return setError('Check-out is before check-in.')
-    const s: Stay = { id: stay?.id ?? uid(), name: name.trim(), city: moment.cities.find((c) => c.id === cityId)?.name ?? home.name, check_in: checkIn, check_out: checkOut || checkIn, confirmation: confirmation.trim().toUpperCase(), note: note.trim(), photo_id: photoId }
+    const s: Stay = { id: stay?.id ?? uid(), name: name.trim(), city: moment.cities.find((c) => c.id === cityId)?.name ?? home.name, check_in: checkIn, check_out: checkOut || checkIn, confirmation: confirmation.trim().toUpperCase(), note: note.trim(), photo_id: photoId, ...(bookedVia.trim() ? { booked_via: bookedVia.trim() } : {}) }
     save([...moment.stays.filter((x) => x.id !== s.id), s], stay ? 'Stay saved' : 'Stay added')
   }
 
@@ -661,6 +712,7 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
             <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Room with the balcony" maxLength={300} />
           </label>
         </div>
+        <BookedWithField value={bookedVia} onChange={setBookedVia} />
         <div className="field">
           <span>Picture</span>
           <div className="pic-grid" role="group" aria-label="Choose a picture for this stay">
