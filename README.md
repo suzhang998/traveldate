@@ -146,8 +146,14 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   national rail operator where there is one) and things to do, each opening
   the site with the plan's places and dates filled in. The link formats are
   in `src/lib/bookingLinks.ts`.
-- **Special today.** The section at the top of the dashboard, for the day
-  you are living. It works out where you are (the city of the trip you are
+- **Next city, then next trip.** The countdown card on the dashboard counts
+  down to the next place you have not reached yet. While a trip with several
+  cities is under way, that is the next city on the route (how you get there,
+  where you stay, what is on the list), with the cities after it and the
+  next trip listed underneath. Otherwise it is the next trip, with the days
+  until each of its cities.
+- **Special today.** Its own page in the top bar, for the day you are
+  living. It works out where you are (the city of the trip you are
   on today, otherwise your home city, or the browser's location if you press
   "Use where I am now") and shows:
   - *Weather:* today's sky, high and low, rain chance, wind, a line on what
@@ -164,8 +170,15 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
     not checked. Each find links to the page it came from, and on a trip day
     can be added to today's plan in one tap. Searched answers can be wrong:
     check the source.
+  - *Planned for today:* on a day of a trip, that day's journeys, check-out
+    and check-in, and the places filed under the day, in order.
+  - *The day on a map:* the planned stops as numbered pins with a dot that
+    walks the route over and over, and the special finds as lettered square
+    pins, so you can see what is near what. Finds are looked up on the map
+    one at a time (OpenStreetMap's free search) and remembered for the day.
+    A real street map on the live site, a sketch in the chat preview.
   - *Tickets on sale for today:* concerts, games and shows from Ticketmaster
-    (free key), folded away until opened.
+    (free key).
   The Tavily and Ticketmaster keys are pasted in Settings → Special today and
   shared between the two of you through the database. The code is in
   `src/lib/around.ts`.

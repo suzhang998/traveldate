@@ -74,7 +74,7 @@ function KeyBlock({ label, placeholder, saved, shared, savedNote, okNote, help, 
   )
 }
 
-/** Settings, "Special today": the two optional keys behind the dashboard's top section. */
+/** Settings, "Special today": the two optional keys behind the Special today page. */
 export function EventsSettings() {
   const { ai, saveEventsKey, saveSearchKey } = useStore()
   const shared = ai.shared === 'yes'
@@ -83,7 +83,7 @@ export function EventsSettings() {
       <header className="connections-head">
         <div>
           <h2 id="events-title">Special today</h2>
-          <p>The top of the dashboard shows the weather and public holidays with no setup. Two free keys add the rest{shared ? '; each is pasted once and works for both of you' : ''}.</p>
+          <p>The Special today page shows the weather and public holidays with no setup. Two free keys add the rest{shared ? '; each is pasted once and works for both of you' : ''}.</p>
         </div>
       </header>
       <KeyBlock
@@ -91,8 +91,8 @@ export function EventsSettings() {
         placeholder="Paste the key that starts with tvly-"
         saved={ai.searchKey}
         shared={shared}
-        savedNote="1,000 free searches a month; the dashboard uses two a day per place."
-        okNote="The key works. The dashboard can now search for what is happening today."
+        savedNote="1,000 free searches a month; the page uses two a day per place."
+        okNote="The key works. Special today can now search for what is happening."
         help="Finds fireworks, markets, festivals and special dinners. Use this when your Gemini key is on the free plan, which cannot search Google by itself: Tavily finds the pages and Gemini reads them. Free at tavily.com, no card needed."
         test={testSearchKey}
         save={saveSearchKey}
@@ -102,8 +102,8 @@ export function EventsSettings() {
         placeholder="Paste the Consumer Key"
         saved={ai.eventsKey}
         shared={shared}
-        savedNote="5,000 free lookups a day; the dashboard uses one each time it opens."
-        okNote="The key works. Today’s ticketed events now show on the dashboard."
+        savedNote="5,000 free lookups a day; the page uses one each time it opens."
+        okNote="The key works. Today’s ticketed events now show on Special today."
         help="Lists concerts, games and shows with tickets on sale. Free at developer.ticketmaster.com: create an account, open “My Apps”, and copy the Consumer Key."
         test={testEventsKey}
         save={saveEventsKey}

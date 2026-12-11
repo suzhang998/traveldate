@@ -2,15 +2,14 @@ import { useMemo, useState } from 'react'
 import { coverOf, useStore } from '../lib/store'
 import { go } from '../lib/router'
 import { totals } from '../lib/stats'
-import { allSpots } from '../lib/cities'
+import { allSpots, cityOfStay, modeOf } from '../lib/cities'
 import { byRegion } from '../lib/regions'
-import { aroundTheEarth, daysBetween, fmtRange, fmtShort, plural, timeOf, toDateStr, yearOf } from '../lib/util'
+import { aroundTheEarth, daysBetween, fmtRange, fmtShort, plural, timeOf, toDateStr, todayStr, yearOf } from '../lib/util'
 import { WorldMap } from '../components/WorldMap'
 import { MomentForm } from '../components/MomentForm'
 import { DatesWidget } from '../components/dates'
 import { PdfTripButton } from '../components/PdfTrip'
 import { TodayWidget } from '../components/today'
-import { AroundToday } from '../components/around'
 import { daysUntil } from '../components/trip'
 import { Icon, Link, Photo } from '../components/ui'
 
@@ -30,6 +29,22 @@ export function Home() {
   const wishes = t.upcoming.reduce((n, m) => n + allSpots(m).filter((s) => !s.done).length, 0)
   const laps = t.flownKm / 40075
   const lapPct = laps >= 1 ? (laps % 1 || 1) * 100 : laps * 100
+
+  // The next place you have not reached yet. On a trip with several cities that is the next city
+  // on the route, which comes sooner than the next trip.
+  const today = todayStr()
+  const leg = useMemo(() => {
+    const ahead = moments
+      .filter((m) => m.start_date <= today && today <= (m.end_date ?? m.start_date))
+      .flatMap((m) => m.cities.filter((c) => c.arrive > today).map((city) => ({ trip: m, city })))
+      .sort((a, b) => a.city.arrive.localeCompare(b.city.arrive))[0]
+    return ahead && (!next || ahead.city.arrive <= next.start_date) ? ahead : null
+  }, [moments, today, next])
+  const legStay = leg ? leg.trip.stays.find((st) => cityOfStay(leg.trip, st).id === leg.city.id) : undefined
+  const legRide = leg?.city.transports[0]
+  const legDays = leg ? daysUntil(leg.city.arrive) : 0
+  // Cities still to come, for the row under the countdown: the rest of this trip, or all of the next one.
+  const citiesAhead = leg ? leg.trip.cities.filter((c) => c.arrive > leg.city.arrive) : next && next.cities.length > 1 ? next.cities.slice(1) : []
 
   const nextFlight = next?.flights[0]
   const nextStay = next?.stays[0]
@@ -55,15 +70,77 @@ export function Home() {
       </header>
 
       <div className="grid">
-        {/* Special today: the weather where you are, and what is happening around you. */}
-        <AroundToday />
-
-        {/* While a trip is under way, the day's brief follows. */}
+        {/* While a trip is under way, the day's brief leads the page. */}
         <TodayWidget show="active" />
 
         {/* Next trip */}
-        <section className="w w-next t-sun" aria-label="Next trip">
-          {next ? (
+        <section className="w w-next t-sun" aria-label={leg ? 'Next city' : 'Next trip'}>
+          {leg ? (
+            <>
+              <p className="w-label">Next city on {leg.trip.title}</p>
+              <div className="next-count">
+                <span className="next-num">{legDays}</span>
+                <span className="next-unit">
+                  {legDays === 1 ? 'day' : 'days'} until
+                  <strong>{leg.city.name}</strong>
+                </span>
+              </div>
+              <p className="next-title">
+                {leg.city.country}, {fmtRange(leg.city.arrive, leg.city.leave === leg.city.arrive ? null : leg.city.leave)}
+              </p>
+              <ul className="chips">
+                {legRide ? (
+                  <li className="chip chip-ink">
+                    <Icon name={modeOf(legRide.mode).icon} size={15} /> {modeOf(legRide.mode).label}
+                    {legRide.from_name ? ` from ${legRide.from_name}` : ''}
+                    {legRide.depart ? `, ${fmtShort(legRide.depart)} ${timeOf(legRide.depart)}` : ''}
+                  </li>
+                ) : (
+                  <li className="chip chip-open">
+                    <Icon name="train" size={15} /> No ride there added yet
+                  </li>
+                )}
+                {legStay ? (
+                  <li className="chip">
+                    <Icon name="bed" size={15} /> {legStay.name}
+                  </li>
+                ) : (
+                  <li className="chip chip-open">
+                    <Icon name="bed" size={15} /> No stay added yet
+                  </li>
+                )}
+                {leg.city.spots.length > 0 && (
+                  <li className="chip">
+                    <Icon name="star" size={15} /> {plural(leg.city.spots.length, 'place')} on the list
+                  </li>
+                )}
+              </ul>
+              {(citiesAhead.length > 0 || next) && (
+                <ul className="next-ahead" aria-label="After that">
+                  {citiesAhead.map((c) => (
+                    <li key={c.id}>
+                      <Link to={`moments/${leg.trip.id}/${c.id}`}>
+                        <strong>{c.name}</strong> in {plural(daysUntil(c.arrive), 'day')}
+                      </Link>
+                    </li>
+                  ))}
+                  {next && (
+                    <li>
+                      <Link to={`moments/${next.id}`}>
+                        Next trip: <strong>{next.place}</strong> in {plural(nextDays, 'day')}
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              )}
+              <Link to={`moments/${leg.trip.id}/${leg.city.id}`} className="btn btn-ink">
+                Open {leg.city.name}
+              </Link>
+              <span className="stamp-badge" aria-hidden="true">
+                <Icon name={legRide ? modeOf(legRide.mode).icon : 'pin'} size={34} />
+              </span>
+            </>
+          ) : next ? (
             <>
               <p className="w-label">Next trip</p>
               <div className="next-count">
@@ -96,17 +173,28 @@ export function Home() {
                     <Icon name="bed" size={15} /> No stay added yet
                   </li>
                 )}
-                {next.cities.length > 1 && (
-                  <li className="chip">
-                    <Icon name="pin" size={15} /> {next.cities.map((c) => c.name).join(', ')}
-                  </li>
-                )}
                 {allSpots(next).length > 0 && (
                   <li className="chip">
                     <Icon name="star" size={15} /> {plural(allSpots(next).length, 'place')} on the list
                   </li>
                 )}
               </ul>
+              {citiesAhead.length > 0 && (
+                <ul className="next-ahead" aria-label="Cities on this trip">
+                  <li>
+                    <Link to={`moments/${next.id}/${next.cities[0].id}`}>
+                      <strong>{next.cities[0].name}</strong> first
+                    </Link>
+                  </li>
+                  {citiesAhead.map((c) => (
+                    <li key={c.id}>
+                      <Link to={`moments/${next.id}/${c.id}`}>
+                        <strong>{c.name}</strong> in {plural(daysUntil(c.arrive), 'day')}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <Link to={`moments/${next.id}`} className="btn btn-ink">
                 Open this trip
               </Link>

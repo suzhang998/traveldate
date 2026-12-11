@@ -1,5 +1,6 @@
 import type { Moment, Settings, SpotKind } from './types'
 import { NoSearch, askJson, searchedAnswer, type AiSource } from './ai'
+import { searchSpots } from './geo'
 import { countryCodeAt } from './places'
 import { addDays, todayStr } from './util'
 
@@ -275,6 +276,10 @@ export interface Special {
   why: string
   /** The page Gemini found it on, when it said which. */
   source?: AiSource
+  /** Where it is, once looked up on the map. `placed` is set once the look-up has been tried. */
+  lat?: number
+  lng?: number
+  placed?: boolean
 }
 
 export interface SpecialDay {
@@ -480,4 +485,54 @@ If you find nothing for today, answer exactly: NONE`
 /** Checks a Tavily key with one small search (one credit), which also proves the browser may call it. */
 export async function testSearchKey(key: string): Promise<void> {
   await webSearch('events today', key, 1)
+}
+
+const pause = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
+
+/**
+ * Finds each special thing on the map, one look-up at a time (the free map search asks for no
+ * more than one a second), and keeps what it learns with the day's finds. `onStep` is called as
+ * each one is placed; `alive` lets the caller stop it when the page moves on.
+ */
+export async function placeSpecials(day: SpecialDay, spot: Spot, today: string, onStep: (next: SpecialDay) => void, alive: () => boolean): Promise<void> {
+  let current = day
+  for (let i = 0; i < current.items.length; i++) {
+    const item = current.items[i]
+    if (item.placed) continue
+    let hit: { lat: number; lng: number } | undefined
+    for (const q of [item.where, item.name].filter((t) => t && t.length > 2)) {
+      try {
+        hit = (await searchSpots(q, spot))[0]
+      } catch {
+        return // the map search is out of reach: try again on a later visit
+      }
+      await pause(1200)
+      if (hit || !alive()) break
+    }
+    if (!alive()) return
+    current = { ...current, items: current.items.map((x, k) => (k === i ? { ...x, placed: true, ...(hit ? { lat: hit.lat, lng: hit.lng } : {}) } : x)) }
+    try {
+      window.localStorage.setItem(cacheKey(spot, today), JSON.stringify(current))
+    } catch {
+      /* storage full or off */
+    }
+    onStep(current)
+  }
+}
+
+/** Made-up finds for the chat preview, which cannot search: placed around the spot so the map has something to show. */
+export function sampleSpecials(spot: Spot): SpecialDay {
+  const at = (dLat: number, dLng: number) => ({ lat: spot.lat + dLat, lng: spot.lng + dLng, placed: true })
+  return {
+    items: [
+      { kind: 'market', name: 'Winter market in the old town', when: '11:00 to 21:00', where: 'Main square', why: 'Sample find: wooden stalls, hot drinks and a choir at six', ...at(0.0012, -0.0035) },
+      { kind: 'fireworks', name: 'Fireworks over the river', when: '21:00', where: 'Old port', why: 'Sample find: ten minutes of fireworks, free to watch', ...at(0.0062, 0.0052) },
+      { kind: 'food', name: 'Holiday tasting menu', when: 'From 18:00', where: 'A restaurant by the harbour', why: 'Sample find: five courses, tonight only, book ahead', ...at(0.0031, 0.0018) },
+      { kind: 'lights', name: 'Night walk of lights', when: '17:00 to 22:00', where: 'City park', why: 'Sample find: light installations along the park paths', ...at(-0.0075, -0.0095) },
+    ],
+    sources: [],
+    suggestions: '',
+    at: Date.now(),
+    checked: true,
+  }
 }

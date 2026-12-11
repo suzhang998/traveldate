@@ -113,6 +113,9 @@ function town(id: string, name: string, country: string, lat: number, lng: numbe
   }
 }
 
+/** Files a town's places under days, in order: one date per place. */
+const dated = (c: CityStop, days: string[]): CityStop => ({ ...c, spots: c.spots.map((sp, i) => ({ ...sp, day: days[i] ?? null, done: (days[i] ?? '') < todayStr() })) })
+
 interface Seed {
   id: string
   title: string
@@ -284,6 +287,36 @@ function seeds(): Seed[] {
       ],
     },
     // Upcoming: dated from today so the countdowns and the planner always have something to plan.
+    {
+      // A trip that is always under way "today", so the day's plan and its map have something to show.
+      id: 'm-now', title: 'Québec and Montréal by train', kind: 'trip', place: 'Québec', country: 'Canada', lat: 46.81, lng: -71.21,
+      start: addDays(today, -1), end: addDays(today, 4), palette: 0,
+      story: 'Sample trip, set to be happening right now. Snow on the ramparts, then two days in Montréal.',
+      shots: ['From the boardwalk', ''],
+      stays: [stay('m-now-h', 'Auberge du Vieux-Port', 'Québec', addDays(today, -1), addDays(today, 2))],
+      cities: [
+        dated(
+          town('c-now', 'Québec', 'Canada', 46.813, -71.208, addDays(today, -1), addDays(today, 2), 'Sample notes. Small enough to walk, steep enough to earn dinner.', false, [
+            ['Château Frontenac', 'sight', 46.812, -71.205, 'A look inside the lobby, then the view from the terrace.'],
+            ['Terrasse Dufferin', 'sight', 46.8112, -71.2046, 'Morning walk along the boardwalk above the river.'],
+            ['Quartier Petit-Champlain', 'sight', 46.8118, -71.2028, 'The old street of shops under the cliff. Take the stairs down.'],
+            ['Marché du Vieux-Port', 'food', 46.8172, -71.2118, 'Lunch from the stalls.'],
+            ['Musée de la civilisation', 'culture', 46.8153, -71.2022, 'An afternoon indoors if it snows.'],
+            ['Montmorency Falls', 'nature', 46.8908, -71.1477, 'Higher than Niagara. Bus 800 from the centre.'],
+            ['Plains of Abraham', 'nature', 46.8009, -71.219, 'Snowshoes can be rented at the park office.'],
+          ], [ride('r-now-1', 'train', ['Montréal', 45.5, -73.567], `${addDays(today, -1)}T09:00`, `${addDays(today, -1)}T12:14`, 'VIA Rail', 'Train 22', 'Sample ride.')]),
+          [addDays(today, -1), today, today, today, today, addDays(today, 1), addDays(today, 1)],
+        ),
+        dated(
+          town('c-now2', 'Montréal', 'Canada', 45.508, -73.561, addDays(today, 2), addDays(today, 4), 'Sample notes. Bagels first, everything else after.', false, [
+            ['Mont Royal', 'nature', 45.5048, -73.5878, 'Up to the lookout before lunch.'],
+            ['Marché Jean-Talon', 'food', 45.5364, -73.6146, 'Sample find for a slow morning.'],
+            ['Vieux-Montréal', 'sight', 45.5075, -73.5544, 'The old port after dark.'],
+          ], [ride('r-now-2', 'train', ['Québec', 46.813, -71.208], `${addDays(today, 2)}T13:00`, `${addDays(today, 2)}T16:16`, 'VIA Rail', 'Train 25', 'Sample ride.')]),
+          [addDays(today, 2), addDays(today, 3), addDays(today, 3)],
+        ),
+      ],
+    },
     {
       id: 'm-tokyo', title: 'Tokyo for the snow season', kind: 'trip', place: 'Tokyo', country: 'Japan', lat: 35.68, lng: 139.69,
       start: day(0), end: day(8), palette: 1,

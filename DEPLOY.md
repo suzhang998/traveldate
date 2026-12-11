@@ -228,8 +228,8 @@ Keep booking references and personal details out of it.
 
 ## Special today (optional keys)
 
-The section at the top of the dashboard shows the weather and public holidays
-with no setup. Two free keys add the rest. Both are pasted in **Settings →
+The **Special today** page in the top bar shows the weather and public
+holidays with no setup. Two free keys add the rest. Both are pasted in **Settings →
 Special today**; with the shared-settings table from the section above in
 place, one of you pastes each key and it works for both. Keep them out of the
 repository's files.
@@ -246,7 +246,7 @@ keys, and the site picks the best one available:
 - *Tavily web search, read by Gemini.* The free route. Create an account at
   tavily.com (no card), copy the API key that starts with `tvly-`, and paste
   it as the **Web search key**. The free plan gives 1,000 searches a month;
-  the dashboard uses two per place per day. Tavily finds the pages and your
+  the page uses two per place per day. Tavily finds the pages and your
   free Gemini key reads them, so the Gemini key from the section above is
   still needed.
 - *Neither.* The section shows "Usually special around now": what Gemini
@@ -261,7 +261,7 @@ Only the town, the date and your three travel preferences are sent.
 2. Open **My Apps**. An app is created for you; copy its **Consumer Key**.
 3. Paste it as the **Ticketmaster key**.
 
-The free allowance is 5,000 lookups a day; the dashboard uses one each time
+The free allowance is 5,000 lookups a day; the page uses one each time
 it opens.
 
 "Use where I am now" asks the browser for your location. It is used only to

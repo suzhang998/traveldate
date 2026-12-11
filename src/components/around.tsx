@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { EVENT_KINDS, EventsError, SPECIAL_KINDS, eventsNear, findSpecials, holidaysNear, keptSpecials, whereAmI, whereToday, type EventKind, type Holiday, type LocalEvent, type Special, type SpecialDay, type Spot } from '../lib/around'
+import { EVENT_KINDS, EventsError, SPECIAL_KINDS, eventsNear, findSpecials, holidaysNear, keptSpecials, placeSpecials, sampleSpecials, whereAmI, whereToday, type EventKind, type Holiday, type LocalEvent, type Special, type SpecialDay, type Spot } from '../lib/around'
 import { AiError } from '../lib/ai'
 import { mergePlaces } from '../lib/aiPlan'
-import { wearTips } from '../lib/advice'
+import { briefFor, wearTips } from '../lib/advice'
+import { SPOT_KINDS } from '../lib/colors'
 import { useStore } from '../lib/store'
 import { addDays, fmtShort, plural, todayStr } from '../lib/util'
-import { describe, getWeather, type Weather } from '../lib/weather'
+import { describe, getWeather, sampleWeather, type Weather } from '../lib/weather'
+import { DayMap, type DayPin } from './daymap'
 import { SkyIcon } from './planner'
 import { Icon, Link } from './ui'
 
@@ -14,7 +16,7 @@ const OFFLINE = import.meta.env.MODE === 'singlefile' // the chat preview cannot
 const deg = (n: number | null) => (n == null ? '–' : `${Math.round(n)}°`)
 
 /**
- * Dashboard, top: "Special today". The weather where you are, whether it is a public holiday
+ * The "Special today" page, reached from the top bar. The weather where you are, whether it is a public holiday
  * there, what is happening around you (fireworks, markets, special dinners and the like), and
  * tonight's ticketed events. "Where you are" is the city of the trip you are on today, otherwise
  * your home city, unless you ask it to use the browser's location.
@@ -41,7 +43,9 @@ export function AroundToday() {
     setWeather(null)
     if (!spot) return
     let live = true
-    getWeather(spot.lat, spot.lng, today, addDays(today, 2)).then((w) => live && setWeather(w)).catch(() => {})
+    const sample = () => live && setWeather(sampleWeather(spot.lat, spot.lng, today, addDays(today, 2)))
+    if (OFFLINE) sample()
+    else getWeather(spot.lat, spot.lng, today, addDays(today, 2)).then((w) => live && setWeather(w)).catch(sample)
     return () => {
       live = false
     }
@@ -96,18 +100,52 @@ export function AroundToday() {
     setSpecialError('')
     setAdded([])
     setMore(false)
-    if (!spot || !ai.key || OFFLINE) return
+    if (!spot) return
+    if (OFFLINE) return setSpecial(sampleSpecials(spot)) // the chat preview cannot search: show made-up finds so the page can be seen
+    if (!ai.key) return
     const kept = keptSpecials(spot, today)
     if (kept) setSpecial(kept)
     else look(spot)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, today, ai.key])
 
+  // Each find is looked up on the map, one at a time, so it can be shown as a pin.
+  const pending = !OFFLINE && !!special && special.items.some((i) => !i.placed)
+  useEffect(() => {
+    if (!pending || !special || !spot) return
+    let live = true
+    placeSpecials(special, spot, today, (next) => live && setSpecial(next), () => live)
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending, special?.at, at])
+
+  // What is planned for today, when today is a day of a trip.
+  const [hot, setHot] = useState<string | null>(null)
+  const trip = spot?.trip ? moments.find((m) => m.id === spot.trip!.id) : undefined
+  const brief = useMemo(() => (trip ? briefFor(trip, today, settings) : null), [trip, today, settings])
+  const next = useMemo(() => moments.filter((m) => m.kind === 'trip' && m.start_date > today).sort((a, b) => a.start_date.localeCompare(b.start_date))[0], [moments, today])
+  const stops = useMemo<DayPin[]>(
+    () => (brief?.planned ?? []).map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.lat != null && x.p.lng != null).map(({ p, n }) => ({ id: p.id, label: String(n), name: p.name, note: p.note, color: (SPOT_KINDS.find((k) => k.value === p.kind) ?? SPOT_KINDS[0]).color, lat: p.lat!, lng: p.lng! })),
+    [brief],
+  )
+  const finds = useMemo<DayPin[]>(
+    () => (special?.items ?? []).map((item, i) => ({ item, i })).filter((x) => x.item.lat != null && x.item.lng != null).map(({ item, i }) => ({ id: `find-${i}`, label: String.fromCharCode(65 + i), name: item.name, note: [item.when, item.where].filter(Boolean).join(', '), color: SPECIAL_KINDS[item.kind].color, lat: item.lat!, lng: item.lng! })),
+    [special],
+  )
+  const centre = useMemo<[number, number]>(() => [spot?.lng ?? 0, spot?.lat ?? 0], [spot?.lng, spot?.lat])
+
   /** On a trip, a find can go straight onto today's plan for the city you are in. */
   const addToTrip = async (item: Special) => {
-    const trip = spot?.trip && moments.find((m) => m.id === spot.trip!.id)
     if (!trip || !spot) return
     const result = mergePlaces(trip, [{ city: spot.name, date: today, name: item.name, kind: SPECIAL_KINDS[item.kind].spot, note: [item.when, item.where, item.why].filter(Boolean).join(', ') }])
+    if (item.lat != null && item.lng != null) {
+      const put = result.added[0]
+      result.moment.cities.forEach((c) => c.spots.forEach((sp) => {
+        if (put && sp.id === put.spotId) Object.assign(sp, { lat: item.lat, lng: item.lng })
+      }))
+    }
     try {
       if (result.added.length) await saveMoment(result.moment)
       setAdded((list) => [...list, item.name])
@@ -233,8 +271,85 @@ export function AroundToday() {
                 <Icon name="calendar" size={15} /> Public {soon.length === 1 ? 'holiday' : 'holidays'} this week: {soon.map((h) => `${h.name} (${fmtShort(h.date)})`).join(', ')}
               </p>
             )}
+
+            <section className="sp-plan" aria-labelledby="plan-title">
+              <h3 id="plan-title">Planned for today</h3>
+              {brief ? (
+                <>
+                  <ol className="sp-steps">
+                    {brief.journeys.map((j, n) => (
+                      <li key={`j${n}`} className="is-move">
+                        <span className="sp-ico">
+                          <Icon name={j.icon} size={16} />
+                        </span>
+                        <span>
+                          <strong>{j.depart ? `${j.depart}, ` : ''}{j.label}</strong>
+                        </span>
+                      </li>
+                    ))}
+                    {brief.checkOut.map((st) => (
+                      <li key={`o${st.id}`} className="is-move">
+                        <span className="sp-ico">
+                          <Icon name="bed" size={16} />
+                        </span>
+                        <span>
+                          <strong>Check out of {st.name}</strong>
+                        </span>
+                      </li>
+                    ))}
+                    {brief.planned.map((p, n) => {
+                      const k = SPOT_KINDS.find((x) => x.value === p.kind) ?? SPOT_KINDS[0]
+                      return (
+                        <li key={p.id} className={`is-stop c-${k.color} ${hot === p.id ? 'is-hot' : ''}`} onPointerEnter={() => setHot(p.id)} onPointerLeave={() => setHot(null)}>
+                          <span className="sp-no">{n + 1}</span>
+                          <span>
+                            <strong>{p.name}</strong>
+                            {p.note && <em>{p.note}</em>}
+                            {(p.lat == null || p.lng == null) && <em>Not on the map yet. Open the trip and it is looked up.</em>}
+                          </span>
+                        </li>
+                      )
+                    })}
+                    {brief.checkIn.map((st) => (
+                      <li key={`i${st.id}`} className="is-move">
+                        <span className="sp-ico">
+                          <Icon name="bed" size={16} />
+                        </span>
+                        <span>
+                          <strong>Check in at {st.name}</strong>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  {brief.planned.length === 0 && (
+                    <p className="w-note">
+                      Nothing is filed under today yet.{brief.todo.length > 0 && ` Still on your list in ${brief.sleep.name}: ${brief.todo.map((t) => t.name).join(', ')}.`}
+                    </p>
+                  )}
+                  {brief.staying && <p className="sp-stay">Tonight: {brief.staying.name}</p>}
+                  {trip && (
+                    <Link to={`moments/${trip.id}`} className="sp-open">
+                      Open the trip to change the plan
+                    </Link>
+                  )}
+                </>
+              ) : (
+                <p className="w-note">
+                  You’re not on a trip today, so nothing is planned.{next ? ` “${next.title}” starts ${fmtShort(next.start_date)}.` : ''}
+                </p>
+              )}
+            </section>
           </aside>
 
+          <div className="sp-main">
+            <DayMap centre={centre} stops={stops} finds={finds} hot={hot} onHot={setHot} place={spot.name} />
+            {pending && <p className="around-foot">Finding today’s special things on the map, one at a time.</p>}
+          </div>
+        </div>
+      )}
+
+      {spot && (
+        <div className="sp-finds">
           <div className="sp-main">
             <div className="around-sub">
               <h3>{special?.checked === false ? 'Usually special around now' : 'Happening around you'}</h3>
@@ -244,9 +359,12 @@ export function AroundToday() {
                 </button>
               )}
             </div>
-            {OFFLINE ? (
-              <p className="around-empty">This preview can’t reach the search, holiday and events services. They work on the live site.</p>
-            ) : !ai.key ? (
+            {OFFLINE && (
+              <p className="around-unchecked" role="note">
+                <strong>Sample finds.</strong> This preview can’t search the web, so these four are made up to show the page. On the live site they come from a real search for your town and date.
+              </p>
+            )}
+            {!OFFLINE && !ai.key ? (
               <p className="around-empty">
                 Fireworks, bonfires, markets, festivals and special dinners are found by searching the web and reading the results with Gemini. Paste a Gemini key in <Link to="settings">Settings</Link> (the same one the planner uses) and they show here.
               </p>
@@ -269,13 +387,16 @@ export function AroundToday() {
                   </p>
                 )}
                 <ul className="special-list">
-                  {cards.slice(0, more ? 10 : 3).map((item) => {
+                  {cards.slice(0, more ? 10 : 6).map((item, n) => {
                     const k = SPECIAL_KINDS[item.kind]
                     const link = item.source?.url || `https://www.google.com/search?q=${encodeURIComponent(`${item.name} ${spot.name} ${today}`)}`
                     return (
-                      <li key={item.name} className={`special c-${k.color}`}>
+                      <li key={item.name} className={`special c-${k.color} ${hot === `find-${n}` ? 'is-hot' : ''}`} onPointerEnter={() => setHot(`find-${n}`)} onPointerLeave={() => setHot(null)}>
                         <p className="special-top">
-                          <span className="special-kind">{k.label}</span>
+                          <span className="special-kind">
+                            {item.lat != null && <b>{String.fromCharCode(65 + n)}</b>}
+                            {k.label}
+                          </span>
                           <span className="special-when">{item.when}</span>
                         </p>
                         <h4>{item.name}</h4>
@@ -296,13 +417,13 @@ export function AroundToday() {
                   })}
                 </ul>
                 <p className="around-foot">
-                  {cards.length > 3 && (
+                  {cards.length > 6 && (
                     <button type="button" className="chip-btn chip-btn-line" onClick={() => setMore((v) => !v)}>
                       {more ? 'Show fewer' : `Show all ${cards.length}`}
                     </button>
                   )}
                   <span>
-                    {special.checked === false ? 'From Gemini’s memory, not from a search.' : special.via === 'web' ? 'Found by a web search (Tavily) and read by Gemini, so check the source before you set out.' : 'Found by Gemini searching Google, so check the source before you set out.'}
+                    {OFFLINE ? 'Sample finds for the preview.' : special.checked === false ? 'From Gemini’s memory, not from a search.' : special.via === 'web' ? 'Found by a web search (Tavily) and read by Gemini, so check the source before you set out.' : 'Found by Gemini searching Google, so check the source before you set out.'}
                     {special.sources.length > 0 && ' Pages used: '}
                     {special.sources.map((src, i) => (
                       <span key={src.url}>
@@ -320,7 +441,7 @@ export function AroundToday() {
             ) : null}
 
             {!OFFLINE && ai.eventsKey && (
-              <details className="sp-tickets">
+              <details className="sp-tickets" open>
                 <summary>
                   <Icon name="ticket" size={16} /> Tickets on sale for today
                   {events && <span>{events.length}</span>}
