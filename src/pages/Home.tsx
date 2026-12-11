@@ -10,6 +10,7 @@ import { MomentForm } from '../components/MomentForm'
 import { DatesWidget } from '../components/dates'
 import { PdfTripButton } from '../components/PdfTrip'
 import { TodayWidget } from '../components/today'
+import { AroundToday } from '../components/around'
 import { daysUntil } from '../components/trip'
 import { Icon, Link, Photo } from '../components/ui'
 
@@ -164,6 +165,9 @@ export function Home() {
           <p className="count-label">{t.spots === 1 ? 'Place' : 'Places'} visited</p>
           <p className="count-note">{wishes ? `${wishes} more on the wish list` : 'ticked off the list'}</p>
         </section>
+
+        {/* What is special about today where you are: a public holiday, and what's on nearby. */}
+        <AroundToday />
 
         {/* Before a trip, a preview of its days sits under the counters. */}
         <TodayWidget show="preview" />

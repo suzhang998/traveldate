@@ -146,6 +146,22 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   national rail operator where there is one) and things to do, each opening
   the site with the plan's places and dates filled in. The link formats are
   in `src/lib/bookingLinks.ts`.
+- **Around you today.** A dashboard panel for the day you are living: the
+  city of the trip you are on today (otherwise your home city, or the
+  browser's location if you press "Use where I am now"), whether today or
+  the coming week has a public holiday there, and tonight's concerts, games
+  and shows within 30 km, filterable by kind. Holidays come from Nager.Date
+  (free, no key). **Special today** lists what no free database has:
+  fireworks, bonfires, markets, festivals, light shows, special dinners.
+  Gemini finds them by searching Google (the same key as the planner), once
+  a day per place, kept in the browser; each find shows the page it came
+  from, and on a trip day can be added to today's plan in one tap. It is a
+  searched answer, so it can be wrong: check the source. Events come from Ticketmaster's Discovery API, which needs
+  a free key pasted in Settings → Events near you; it is shared between the
+  two of you through the database like the assistant's key. Ticketmaster
+  lists ticketed events only and mostly covers North America, the UK and
+  Ireland, parts of Europe, Australia and New Zealand; a search link covers
+  the rest. The code is in `src/lib/around.ts`.
 - **Company logos.** Booking links, boarding passes, stays and rides show the
   company's own logo: Trip.com, Airbnb, Booking.com, the airline (from the
   flight number), VIA Rail and other operators. Flights and stays have a
@@ -329,6 +345,7 @@ src/
     ai.ts               the Gemini planning assistant (key kept in the browser)
     aiPlan.ts           turns the assistant's plan into dated cities and a trip
     brands.ts           which company a booking belongs to, for its logo
+    around.ts           where you are today, public holidays and events nearby
     googlePlaces.ts     hotel pictures from Google Places (optional key)
   components/
     WorldMap.tsx        the globe and flat map

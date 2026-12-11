@@ -3,6 +3,7 @@ import { useStore } from '../lib/store'
 import { searchPlaces, type PlaceHit } from '../lib/geo'
 import { Connections } from '../components/connections'
 import { AiSettings } from '../components/aisettings'
+import { EventsSettings } from '../components/eventsettings'
 
 export function SettingsPage() {
   const { settings, saveSettings, signOut, say, mode, user } = useStore()
@@ -140,6 +141,7 @@ export function SettingsPage() {
       </section>
 
       <AiSettings />
+      <EventsSettings />
       <Connections />
     </div>
   )

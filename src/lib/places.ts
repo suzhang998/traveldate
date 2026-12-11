@@ -46,6 +46,21 @@ function countryName(row: Row): string {
   }
 }
 
+/** The two-letter code of the country a point is in, taken from the nearest city in the built-in list. */
+export async function countryCodeAt(lat: number, lng: number): Promise<string> {
+  const rows = await loadCities()
+  let best = ''
+  let near = Infinity
+  for (const r of rows) {
+    const d = (r.lat - lat) ** 2 + ((r.lng - lng) * Math.cos((lat * Math.PI) / 180)) ** 2
+    if (d < near) {
+      near = d
+      best = r.cc
+    }
+  }
+  return best
+}
+
 const toHit = (row: Row): CityHit => ({ name: row.name, country: countryName(row), lat: row.lat, lng: row.lng })
 
 /** Cities whose name starts with what was typed, then ones that contain it. Works offline. */

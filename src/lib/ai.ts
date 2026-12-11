@@ -39,6 +39,7 @@ export const setAiKey = (key: string) => {
   write(KEY, key.trim())
   write(`${MODEL}:chat`, '')
   write(`${MODEL}:build`, '')
+  write(`${MODEL}:search`, '')
 }
 /** The models in use, once each has answered: a fast one for the conversation, a stronger one to write the plan. */
 export const getAiModel = () => [...new Set([read(`${MODEL}:chat`), read(`${MODEL}:build`)].filter(Boolean))].join(' and ')
@@ -439,4 +440,65 @@ Answer with one JSON object and nothing else: {"action": string, "trip": string,
   const data = unwrap(text)
   const action = str(data?.action)
   return { action: action === 'add_to_trip' || action === 'new_trip' ? action : 'not_ready', trip: str(data?.trip).replace(/[^A-Za-z0-9]/g, '').toUpperCase(), reply: str(data?.reply) }
+}
+
+/** A web source Gemini leaned on for a searched answer. */
+export interface AiSource {
+  title: string
+  url: string
+}
+
+/**
+ * Asks Gemini a question it answers by searching Google ("grounding"), for things that change by
+ * the day and are in no free database: what is on in a town today.
+ *
+ * Which models may search depends on the key. On the free tier only the 2.5 Flash models can
+ * (a few hundred searches a day); a paid key can on the newer ones. So the likely models are
+ * tried in that order and the one that works is remembered. Replies are plain text, because a
+ * searched answer cannot also be forced into JSON on every model.
+ */
+export async function searchedAnswer(prompt: string): Promise<{ text: string; sources: AiSource[]; supports: { text: string; source: number }[]; suggestions: string; model: string }> {
+  const key = getAiKey()
+  if (!key) throw new AiError('No Gemini API key yet. Add one in Settings.')
+  const saved = read(`${MODEL}:search`)
+  let models = saved ? [saved] : []
+  if (!models.length) {
+    const all = await listModels(key)
+    const old = all.filter((m) => m.startsWith('gemini-2.5-')).sort((a, b) => Number(b.includes('lite')) - Number(a.includes('lite')))
+    const rest = all.filter((m) => !m.startsWith('gemini-2.5-'))
+    models = [...old, ...rest.filter((m) => m.includes('lite')), ...rest.filter((m) => !m.includes('lite'))].slice(0, 4)
+  }
+  if (!models.length) throw new AiError('This key has no Gemini text model available.')
+  let last = ''
+  for (const model of models) {
+    const stop = new AbortController()
+    const timer = window.setTimeout(() => stop.abort(), 60000)
+    let res: Response
+    try {
+      res = await fetch(`${BASE}/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.2 } }), signal: stop.signal })
+    } catch (e) {
+      if (stop.signal.aborted) throw new AiError('The search took too long. Try again in a moment.')
+      throw e
+    } finally {
+      window.clearTimeout(timer)
+    }
+    if (res.ok) {
+      const data = await res.json()
+      const cand = data?.candidates?.[0]
+      const text = (cand?.content?.parts ?? []).filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text ?? '').join('')
+      if (!text) throw new AiError('Gemini sent back an empty answer. Try again.')
+      const meta = cand?.groundingMetadata ?? {}
+      const sources: AiSource[] = ((meta.groundingChunks ?? []) as { web?: { uri?: string; title?: string } }[]).map((c) => ({ title: str(c.web?.title) || 'Source', url: str(c.web?.uri) }))
+      const supports = ((meta.groundingSupports ?? []) as { segment?: { text?: string }; groundingChunkIndices?: number[] }[]).filter((g) => g.segment?.text && g.groundingChunkIndices?.length).map((g) => ({ text: g.segment!.text!, source: g.groundingChunkIndices![0] }))
+      write(`${MODEL}:search`, model)
+      return { text, sources, supports, suggestions: str(meta.searchEntryPoint?.renderedContent), model }
+    }
+    last = explain(res.status, await res.text().catch(() => ''))
+    if (res.status === 402 || (res.status === 400 && /API key/i.test(last))) break // the key or its project, not the model
+  }
+  if (saved) {
+    write(`${MODEL}:search`, '')
+    return searchedAnswer(prompt)
+  }
+  throw new AiError(`Searching is not available with this key right now. ${last}`)
 }

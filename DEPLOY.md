@@ -226,6 +226,35 @@ products. The chat is sent only what you type, your three preferences, and
 the names, dates and cities of your upcoming trips (so it can avoid clashes).
 Keep booking references and personal details out of it.
 
+## Events near you (optional)
+
+"Around you today" on the dashboard shows public holidays with no setup.
+
+**Special today** (fireworks, bonfires, markets, festivals, special dinners)
+needs only the Gemini key from the section above: Gemini searches Google for
+the town and date, once a day per place. Which models may search depends on
+the key. A free-tier key can search with the Gemini 2.5 Flash models, a few
+hundred times a day at the time of writing; a paid key can with the newer
+models too. The site tries them in that order. If none can, the panel says
+so and the rest still works. Only the town, the date and your three travel
+preferences are sent.
+
+To also list concerts, games and shows with tickets on sale:
+
+1. Go to developer.ticketmaster.com and create a free account.
+2. Open **My Apps**. An app is created for you; copy its **Consumer Key**.
+3. On the live site, open **Settings → Events near you**, paste the key and
+   press **Save the key**.
+
+The free allowance is 5,000 lookups a day; the dashboard uses one each time
+it opens. With the shared-settings table from the section above in place,
+one of you pastes the key and it works for both. Keep the key out of the
+repository's files.
+
+"Use where I am now" asks the browser for your location. It is used only to
+look up the nearest town, the country's holidays and nearby events; it is
+not saved.
+
 ## Optional upgrades that use a key
 
 All are off until you add the variable to `.env.production` and push.

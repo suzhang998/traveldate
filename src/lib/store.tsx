@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getAiKey, getAiPrefs, setAiKey, setAiPrefs } from './ai'
+import { getEventsKey, setEventsKey } from './around'
 import type { AllData, Backend, Chapter, Media, Moment, SessionUser, Settings, UploadTarget } from './types'
 import { DEFAULT_SETTINGS } from './types'
 import { createDemoBackend } from './demoBackend'
@@ -48,10 +49,13 @@ interface Store extends AllData {
   ai: AiShared
   saveAiKey(key: string): Promise<void>
   saveAiPrefs(prefs: string[]): Promise<void>
+  saveEventsKey(key: string): Promise<void>
 }
 
 export interface AiShared {
   key: string
+  /** The Ticketmaster key behind "Around you today" on the dashboard. */
+  eventsKey: string
   prefs: string[]
   shared: 'yes' | 'no-table' | 'local'
 }
@@ -72,7 +76,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   latest.current = data
   const lastWrite = useRef(0) // when this browser last saved something, to tell our own echoes from the other person's changes
 
-  const [ai, setAi] = useState<AiShared>(() => ({ key: getAiKey(), prefs: getAiPrefs(), shared: 'local' }))
+  const [ai, setAi] = useState<AiShared>(() => ({ key: getAiKey(), eventsKey: getEventsKey(), prefs: getAiPrefs(), shared: 'local' }))
 
   // Bring the shared key and preferences in line with the database. What is saved there wins;
   // if nothing was ever saved there, whatever this browser already has is put there for both.
@@ -93,6 +97,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } else if (key) {
       await backend.saveShared?.('ai_key', key).catch(() => {})
     }
+    let eventsKey = getEventsKey()
+    if ('tm_key' in got) {
+      const theirs = typeof got.tm_key === 'string' ? got.tm_key : ''
+      if (theirs !== eventsKey) setEventsKey((eventsKey = theirs))
+    } else if (eventsKey) {
+      await backend.saveShared?.('tm_key', eventsKey).catch(() => {})
+    }
     if ('ai_prefs' in got) {
       const list = Array.isArray(got.ai_prefs) ? got.ai_prefs : []
       const theirs = prefs.map((_, i) => (typeof list[i] === 'string' ? (list[i] as string) : ''))
@@ -100,7 +111,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } else if (prefs.some((p) => p.trim())) {
       await backend.saveShared?.('ai_prefs', prefs).catch(() => {})
     }
-    setAi((a) => (a.shared === 'yes' && a.key === key && a.prefs.join('\n') === prefs.join('\n') ? a : { key, prefs, shared: 'yes' }))
+    setAi((a) => (a.shared === 'yes' && a.key === key && a.eventsKey === eventsKey && a.prefs.join('\n') === prefs.join('\n') ? a : { key, eventsKey, prefs, shared: 'yes' }))
   }, [])
 
   const say = useCallback((message: string) => {
@@ -212,6 +223,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (ai.shared === 'yes') await backend.saveShared?.('ai_key', value)
         setAiKey(value)
         setAi((a) => ({ ...a, key: value }))
+      },
+      async saveEventsKey(key) {
+        const value = key.trim()
+        if (ai.shared === 'yes') await backend.saveShared?.('tm_key', value)
+        setEventsKey(value)
+        setAi((a) => ({ ...a, eventsKey: value }))
       },
       async saveAiPrefs(prefs) {
         const value = prefs.map((p) => p.trim().slice(0, 140))
