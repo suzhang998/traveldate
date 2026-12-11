@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { AiError, getAiKey, getAiModel, listModels, setAiKey } from '../lib/ai'
+import { AiError, getAiModel, listModels } from '../lib/ai'
+import { useStore } from '../lib/store'
 
 /** Settings, "Planning assistant": where the Gemini API key is pasted, checked and removed. */
 export function AiSettings() {
-  const [saved, setSaved] = useState(() => getAiKey())
+  const { ai, saveAiKey } = useStore()
+  const saved = ai.key
   const [key, setKey] = useState('')
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -26,10 +28,12 @@ export function AiSettings() {
   const save = async () => {
     const value = key.trim()
     if (!value) return
-    if (await check(value)) {
-      setAiKey(value)
-      setSaved(value)
+    if (!(await check(value))) return
+    try {
+      await saveAiKey(value)
       setKey('')
+    } catch {
+      setNote({ ok: false, text: 'The key works, but it could not be saved to your database. Check the connection and try again.' })
     }
   }
 
@@ -38,7 +42,7 @@ export function AiSettings() {
       <header className="connections-head">
         <div>
           <h2 id="ai-title">Planning assistant</h2>
-          <p>“Use AI to plan” in the Planner runs on Google’s Gemini. Paste a Gemini API key here to switch it on for this device.</p>
+          <p>“Use AI to plan” in the Planner runs on Google’s Gemini. {ai.shared === 'yes' ? 'Paste a Gemini API key here once and it works for both of you, on every device you sign in on.' : 'Paste a Gemini API key here to switch it on for this device.'}</p>
         </div>
       </header>
 
@@ -46,10 +50,10 @@ export function AiSettings() {
         <div className="conn is-ok">
           <span className="conn-dot" aria-hidden="true" />
           <div>
-            <strong>A key is saved in this browser</strong>
+            <strong>{ai.shared === 'yes' ? 'A key is saved for both of you' : 'A key is saved in this browser'}</strong>
             <span>
               Ending in {saved.slice(-4)}
-              {getAiModel() ? `, using ${getAiModel()}` : ''}. It is not stored on the site or in your database.
+              {getAiModel() ? `, using ${getAiModel()}` : ''}. {ai.shared === 'yes' ? 'It is kept in your private database, where only your two sign-ins can read it, and never in the site’s code.' : 'It is not stored on the site or in your database.'}
             </span>
             <span className="ai-actions">
               <button type="button" className="chip-btn chip-btn-line" onClick={() => check(saved)} disabled={busy}>
@@ -59,9 +63,8 @@ export function AiSettings() {
                 type="button"
                 className="chip-btn chip-btn-line"
                 onClick={() => {
-                  setAiKey('')
-                  setSaved('')
                   setNote(null)
+                  saveAiKey('').catch(() => setNote({ ok: false, text: 'The key could not be removed from your database. Check the connection and try again.' }))
                 }}
               >
                 Remove the key
@@ -88,7 +91,7 @@ export function AiSettings() {
       )}
       {note && <p className={note.ok ? 'ai-ok' : 'form-error'} role="status">{note.text}</p>}
       <p className="ai-help">
-        Get a free key at aistudio.google.com (“Get API key”). Each of you pastes it once on each device you use. Do not put this key in the site’s files on GitHub: anything there is public, and Google blocks Gemini keys it finds published.
+        Get a free key at aistudio.google.com (“Get API key”). {ai.shared === 'yes' ? 'One of you pastes it once; removing it here removes it for both.' : ai.shared === 'no-table' ? 'For now it is kept on this device only. To share it between both of you, run the short “shared settings” SQL from DEPLOY.md in Supabase, then reload.' : 'Each of you pastes it once on each device you use.'} Do not put this key in the site’s files on GitHub: anything there is public, and Google blocks Gemini keys it finds published.
       </p>
     </section>
   )

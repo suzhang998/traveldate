@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AiError, PREF_QUESTIONS, askPlanner, getAiKey, getAiPrefs, setAiPrefs, type AiPlan, type AiTurn } from '../lib/ai'
+import { AiError, PREF_QUESTIONS, askPlanner, type AiPlan, type AiTurn } from '../lib/ai'
 import { locatePlan, planStops, toDraft, type Located } from '../lib/aiPlan'
 import type { BookPlan } from '../lib/bookingLinks'
 import { SPOT_KINDS } from '../lib/colors'
@@ -21,12 +21,12 @@ interface Msg extends AiTurn {
 const OPENERS = ['Somewhere warm in February', 'A long weekend by train', 'Surprise us']
 
 /** The three travel preferences, typed once above the chat and sent along with every message. */
-function TravelPrefs({ prefs, onChange }: { prefs: string[]; onChange: (p: string[]) => void }) {
+function TravelPrefs({ prefs, onChange, shared }: { prefs: string[]; onChange: (p: string[]) => void; shared: boolean }) {
   return (
     <section className="aiprefs" aria-labelledby="aiprefs-title">
       <div className="aiprefs-head">
         <h2 id="aiprefs-title">What do you prefer when travelling?</h2>
-        <p>Three things the assistant plans around in every chat. Change them any time.</p>
+        <p>Three things the assistant plans around in every chat. {shared ? 'They are shared between the two of you.' : 'Change them any time.'}</p>
       </div>
       <div className="aiprefs-grid">
         {PREF_QUESTIONS.map((q, i) => (
@@ -159,9 +159,10 @@ function PlanCard({ plan, located, start, onStart, onCreate, onEdit, saving, err
  * changes, and "Create this trip" saves the result as a trip with its cities, days and places.
  */
 export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
-  const { settings, saveMoment, say } = useStore()
-  const [hasKey] = useState(() => !!getAiKey())
-  const [prefs, setPrefs] = useState(getAiPrefs)
+  const { settings, saveMoment, say, ai, saveAiPrefs } = useStore()
+  const hasKey = !!ai.key
+  const [prefs, setPrefs] = useState(ai.prefs)
+  const unsaved = useRef<string[] | null>(null) // preferences typed here and not yet saved
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -172,7 +173,32 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
   const log = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => setAiPrefs(prefs), [prefs])
+  // Typing a preference saves it a moment after the last keystroke, and on leaving the page.
+  const editPrefs = (next: string[]) => {
+    setPrefs(next)
+    unsaved.current = next
+  }
+  useEffect(() => {
+    if (!unsaved.current) return
+    const timer = window.setTimeout(() => {
+      const mine = unsaved.current
+      unsaved.current = null
+      if (mine) saveAiPrefs(mine).catch(() => {})
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [prefs, saveAiPrefs])
+  const flush = useRef(saveAiPrefs)
+  flush.current = saveAiPrefs
+  useEffect(
+    () => () => {
+      if (unsaved.current) flush.current(unsaved.current).catch(() => {})
+    },
+    [],
+  )
+  // Preferences the other person changed arrive through the store; take them unless you are mid-edit.
+  useEffect(() => {
+    if (!unsaved.current) setPrefs(ai.prefs)
+  }, [ai.prefs])
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' })
   }, [msgs, busy])
@@ -241,7 +267,7 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
       <section className="aichat-off">
         <h2>Chat with AI needs a Gemini key</h2>
         <p>
-          The chat runs on Google’s Gemini free tier. Paste a Gemini API key once in <Link to="settings">Settings</Link> on each device. The key stays in that browser and is never put in the site’s code.
+          The chat runs on Google’s Gemini free tier. Paste a Gemini API key once in <Link to="settings">Settings</Link>{ai.shared === 'yes' ? ' and it works for both of you on every device.' : ' on each device.'} The key is never put in the site’s code.
         </p>
       </section>
     )
@@ -252,7 +278,7 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
 
   return (
     <div className="aiplan">
-      <TravelPrefs prefs={prefs} onChange={setPrefs} />
+      <TravelPrefs prefs={prefs} onChange={editPrefs} shared={ai.shared === 'yes'} />
 
       <section className="aichat" aria-label="Chat with the planning assistant">
         <div className="aichat-log" ref={log} aria-live="polite">

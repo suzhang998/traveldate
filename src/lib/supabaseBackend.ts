@@ -79,6 +79,23 @@ export function createSupabaseBackend(url: string, key: string): Backend {
       }
     },
 
+    // Shared values (the assistant's key, travel preferences): one row each in `shared_config`,
+    // readable and writable only by the two members. It is deliberately not part of live sync.
+    async loadShared() {
+      const { data, error } = await sb.from('shared_config').select('name, value')
+      if (error) {
+        // PGRST205 / 42P01: the table has not been created yet. Anything else is a passing problem.
+        if (error.code === 'PGRST205' || error.code === '42P01' || /shared_config/.test(error.message)) return null
+        throw new Error(error.message)
+      }
+      return Object.fromEntries(((data ?? []) as { name: string; value: unknown }[]).map((r) => [r.name, r.value]))
+    },
+
+    async saveShared(name, value) {
+      const { error } = await sb.from('shared_config').upsert({ name, value, updated_at: new Date().toISOString() })
+      fail(error)
+    },
+
     async loadAll(): Promise<AllData> {
       const [settings, moments, media, chapters] = await Promise.all([
         sb.from('settings').select('*').eq('id', 1).maybeSingle(),

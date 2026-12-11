@@ -156,27 +156,54 @@ Settings → Connections shows whether the key is set.
 
 ## The planning assistant (Gemini, optional)
 
-"Use AI to plan" in the Planner is a chat that proposes cities, nights and
-places by day and fills the planner for you. It runs on Google's Gemini API
-free tier, called from your browser.
+"Use AI to plan" in the Planner is a chat that asks what you want, proposes
+cities, nights and places by day, and turns the result into a trip. It runs on
+Google's Gemini API free tier, called from your browser.
 
-1. Go to aistudio.google.com, sign in, and choose **Get API key → Create API
+1. **Make room for shared settings in Supabase (once).** In the Supabase
+   dashboard open **SQL Editor → New query**, paste this, and press **Run**.
+   It is safe to run again. (It is also section 6 of `supabase/schema.sql`.)
+
+   ```sql
+   create table if not exists public.shared_config (
+     name text primary key,
+     value jsonb,
+     updated_at timestamptz not null default now()
+   );
+   alter table public.shared_config enable row level security;
+   grant select, insert, update, delete on public.shared_config to authenticated;
+   revoke all on public.shared_config from anon;
+   drop policy if exists "members only" on public.shared_config;
+   create policy "members only" on public.shared_config for all to authenticated
+     using (public.is_member()) with check (public.is_member());
+   notify pgrst, 'reload schema';
+   ```
+
+2. Go to aistudio.google.com, sign in, and choose **Get API key → Create API
    key**. Let it create a **new project** for the key rather than reusing the
    project that holds your Maps key (see the warning below).
-2. On the live site, open **Settings → Planning assistant**, paste the key
+3. On the live site, open **Settings → Planning assistant**, paste the key
    and press **Save the key**. It checks the key and tells you which model it
    will use.
-3. Open **Planner → Use AI to plan**, fill in your three travel preferences,
+4. Open **Planner → Use AI to plan**, fill in your three travel preferences,
    and start chatting. When the plan card looks right, press **Create this
    trip**.
 
-Each of you pastes the key once on each device. It is kept in that browser
-only: not in the repository, not in the page's code, not in the database.
+**One of you pastes the key once and it works for both of you**, on every
+device you sign in on. The key and the three travel preferences are kept in
+the `shared_config` table of your own Supabase database. The same members-only
+rule as the rest of your data protects it: only your two sign-ins can read or
+change it, and it is left out of live sync. Each browser also keeps a copy so
+the chat starts quickly. Removing the key in Settings removes it for both.
+
+If you skip step 1, everything still works, but the key and preferences stay
+on the device where they were typed, and Settings says so.
 
 **Do not add the Gemini key to `.env.production` or any file in the
 repository.** Unlike the Maps key, a Gemini key is a password: anything in a
 public repository or built into the page can be copied, and Google blocks
-Gemini keys it finds published.
+Gemini keys it finds published. The database is different: it is private to
+your two accounts.
 
 **Keep the Maps key and the Gemini key apart.** A Google API key that is not
 restricted to specific APIs can call every API enabled in its project. If the
@@ -188,8 +215,9 @@ prevent it, and it is worth doing both: restrict the Maps key to **Places API
 What to know about the free tier: the limits are per key and are shown in AI
 Studio; when they run out the chat says so and works again after the limit
 resets. On the free tier Google may use what you send to improve its
-products, so the chat is sent only what you type and the plan in the Planner,
-and you should keep booking references and personal details out of it.
+products, so the chat is sent only what you type, your three preferences and
+the plan so far, and you should keep booking references and personal details
+out of it.
 
 ## Optional upgrades that use a key
 

@@ -164,8 +164,10 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   long, a plan card appears with the route map, dates and each city's places
   by day. Keep chatting to change it, then "Create this trip" saves it as a
   trip, or "Edit by hand first" moves it into the manual planner. The key is
-  pasted in Settings and stays in that browser, as do the preferences; see
-  `DEPLOY.md` for the setup and why the key must not go in the repository.
+  pasted once in Settings and shared by both of you: it and the preferences
+  are kept in the members-only `shared_config` table of your database (section
+  6 of `supabase/schema.sql`), never in the repository. See `DEPLOY.md` for
+  the setup.
   The prompt and the reply format are in `src/lib/ai.ts`.
 - **Hotel pictures from Google.** With `VITE_GOOGLE_MAPS_KEY` set (see
   `DEPLOY.md`), a stay with a hotel name gets its picture from Google Places.

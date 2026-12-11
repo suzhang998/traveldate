@@ -157,3 +157,20 @@ begin
     end loop;
   end if;
 end $$;
+
+-- ───────── 6. Shared settings ─────────
+-- A few small values the two of you share that are not part of the trips: the planning
+-- assistant's Gemini key and your travel preferences. Members only, like everything else,
+-- and deliberately left out of live sync so the key is never sent over the live link.
+create table if not exists public.shared_config (
+  name text primary key,
+  value jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.shared_config enable row level security;
+grant select, insert, update, delete on public.shared_config to authenticated;
+revoke all on public.shared_config from anon;
+drop policy if exists "members only" on public.shared_config;
+create policy "members only" on public.shared_config for all to authenticated
+  using (public.is_member()) with check (public.is_member());
+notify pgrst, 'reload schema';

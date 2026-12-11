@@ -202,6 +202,13 @@ export interface Backend {
   deleteChapter(id: string): Promise<void>
   /** Calls back whenever the shared data changes on the server (the other person saved something). */
   subscribe?(onChange: (table: string) => void, onState?: (live: boolean) => void): () => void
+  /**
+   * Small values the two of you share that are not part of the trips, such as the planning
+   * assistant's key and your travel preferences. Returns null when the database has no
+   * `shared_config` table yet (see supabase/schema.sql, section 6).
+   */
+  loadShared?(): Promise<Record<string, unknown> | null>
+  saveShared?(name: string, value: unknown): Promise<void>
 }
 
 export const DEFAULT_SETTINGS: Settings = {

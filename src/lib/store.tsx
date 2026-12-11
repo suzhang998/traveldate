@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { getAiKey, getAiPrefs, setAiKey, setAiPrefs } from './ai'
 import type { AllData, Backend, Chapter, Media, Moment, SessionUser, Settings, UploadTarget } from './types'
 import { DEFAULT_SETTINGS } from './types'
 import { createDemoBackend } from './demoBackend'
@@ -39,6 +40,20 @@ interface Store extends AllData {
   deleteMedia(m: Media): Promise<void>
   saveChapter(c: Chapter): Promise<void>
   deleteChapter(id: string): Promise<void>
+  /**
+   * The planning assistant's key and your three travel preferences. `shared` says where they
+   * live: 'yes' in the database for both of you, 'no-table' when the database has no place for
+   * them yet, 'local' in demo mode. Either way this browser keeps a copy.
+   */
+  ai: AiShared
+  saveAiKey(key: string): Promise<void>
+  saveAiPrefs(prefs: string[]): Promise<void>
+}
+
+export interface AiShared {
+  key: string
+  prefs: string[]
+  shared: 'yes' | 'no-table' | 'local'
 }
 
 const Ctx = createContext<Store | null>(null)
@@ -57,6 +72,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   latest.current = data
   const lastWrite = useRef(0) // when this browser last saved something, to tell our own echoes from the other person's changes
 
+  const [ai, setAi] = useState<AiShared>(() => ({ key: getAiKey(), prefs: getAiPrefs(), shared: 'local' }))
+
+  // Bring the shared key and preferences in line with the database. What is saved there wins;
+  // if nothing was ever saved there, whatever this browser already has is put there for both.
+  const syncShared = useCallback(async () => {
+    if (!backend.loadShared) return
+    let got: Record<string, unknown> | null
+    try {
+      got = await backend.loadShared()
+    } catch {
+      return // a passing network problem: keep what this browser has
+    }
+    if (!got) return setAi((a) => ({ ...a, shared: 'no-table' }))
+    let key = getAiKey()
+    let prefs = getAiPrefs()
+    if ('ai_key' in got) {
+      const theirs = typeof got.ai_key === 'string' ? got.ai_key : ''
+      if (theirs !== key) setAiKey((key = theirs))
+    } else if (key) {
+      await backend.saveShared?.('ai_key', key).catch(() => {})
+    }
+    if ('ai_prefs' in got) {
+      const list = Array.isArray(got.ai_prefs) ? got.ai_prefs : []
+      const theirs = prefs.map((_, i) => (typeof list[i] === 'string' ? (list[i] as string) : ''))
+      if (theirs.join('\n') !== prefs.join('\n')) setAiPrefs((prefs = theirs))
+    } else if (prefs.some((p) => p.trim())) {
+      await backend.saveShared?.('ai_prefs', prefs).catch(() => {})
+    }
+    setAi((a) => (a.shared === 'yes' && a.key === key && a.prefs.join('\n') === prefs.join('\n') ? a : { key, prefs, shared: 'yes' }))
+  }, [])
+
   const say = useCallback((message: string) => {
     setToast(message)
     window.clearTimeout(toastTimer.current)
@@ -69,6 +115,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       all.moments.sort((a, b) => a.start_date.localeCompare(b.start_date))
       setData(all)
       setStatus('ready')
+      syncShared()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setStatus('error')
@@ -91,10 +138,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const changed = strip(old) !== strip({ ...all, media })
       if (changed) setData({ ...all, media })
       if (changed && announce) say('Updated with new changes')
+      syncShared()
     } catch {
       // A failed background refresh is not worth interrupting anyone for; the next one will catch up.
     }
-  }, [say])
+  }, [say, syncShared])
 
   // Live sync, plus a catch-up whenever the tab comes back after a while (phones drop the live link in the background).
   const signedIn = status === 'ready'
@@ -158,6 +206,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       say,
       reload: load,
       sync,
+      ai,
+      async saveAiKey(key) {
+        const value = key.trim()
+        if (ai.shared === 'yes') await backend.saveShared?.('ai_key', value)
+        setAiKey(value)
+        setAi((a) => ({ ...a, key: value }))
+      },
+      async saveAiPrefs(prefs) {
+        const value = prefs.map((p) => p.trim().slice(0, 140))
+        setAiPrefs(value)
+        setAi((a) => ({ ...a, prefs: value }))
+        if (ai.shared === 'yes') await backend.saveShared?.('ai_prefs', value)
+      },
       async signIn(email, password) {
         await backend.signIn(email, password)
       },
@@ -223,7 +284,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setData((d) => ({ ...d, chapters: d.chapters.filter((x) => x.id !== id), media: d.media.filter((x) => x.chapter_id !== id) }))
       },
     }
-  }, [data, status, error, user, toast, say, load, sync])
+  }, [data, status, error, user, toast, say, load, sync, ai])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }
