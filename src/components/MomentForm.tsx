@@ -1,9 +1,10 @@
+import { calendarOffer } from './calendar'
 import { useState, type FormEvent } from 'react'
 import type { Kind, Moment } from '../lib/types'
 import { countryAt, searchPlaces, type PlaceHit } from '../lib/geo'
 import { useStore } from '../lib/store'
 import { normalizeMoment } from '../lib/cities'
-import { nowIso, toDateStr, uid } from '../lib/util'
+import { nowIso, toDateStr, uid, todayStr } from '../lib/util'
 import { themeImage, themeOf, THEME_NAMES } from '../lib/themes'
 import { Modal, Segmented } from './ui'
 
@@ -81,7 +82,7 @@ export function MomentForm({ moment, at, onClose, onSaved }: Props) {
     }
     try {
       await saveMoment(normalizeMoment(m))
-      say(moment ? 'Moment saved' : 'Moment added')
+      say(moment ? 'Moment saved' : 'Moment added', !moment && (m.end_date ?? m.start_date) >= todayStr() ? calendarOffer(m.id) : undefined)
       onSaved?.(m)
       onClose()
     } catch (err) {

@@ -1,3 +1,5 @@
+import { calendarOffer } from './calendar'
+import { flightKey } from '../lib/calendar'
 import { BookedField } from './bookcheck'
 import { flightBooked, stayBooked } from '../lib/bookings'
 import { Logo } from './logo'
@@ -244,6 +246,7 @@ const fmtFound = (t: TicketFlight, names?: { a: string; b: string }) =>
 
 export function FlightForm({ moment, flight, onClose, startWithTicket }: { moment: Moment; flight?: Flight; onClose: () => void; startWithTicket?: boolean }) {
   const { saveMoment, say, settings } = useStore()
+  const upcomingTrip = (moment.end_date ?? moment.start_date) >= todayStr()
   const [who, setWho] = useState<Who>(flight?.who ?? 'both')
   const [airline, setAirline] = useState(flight?.airline ?? '')
   const [number, setNumber] = useState(flight?.number ?? '')
@@ -313,11 +316,12 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
     }
   }
 
-  const save = async (list: Flight[], message: string) => {
+  const save = async (list: Flight[], message: string, added?: Flight) => {
     setSaving(true)
     try {
       await saveMoment({ ...moment, flights: list.sort((x, y) => x.depart.localeCompare(y.depart)) })
-      say(message)
+      // Something new with a date still ahead: offer to put it in the calendar.
+      say(message, upcomingTrip && /added/.test(message) ? calendarOffer(moment.id, added?.depart ? flightKey(added) : undefined) : undefined)
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save. Try again.')
@@ -368,7 +372,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
       ...(bookedVia.trim() ? { booked_via: bookedVia.trim() } : {}),
       booked,
     }
-    save([...moment.flights.filter((x) => x.id !== f.id), f], flight ? 'Flight saved' : 'Flight added')
+    save([...moment.flights.filter((x) => x.id !== f.id), f], flight ? 'Flight saved' : 'Flight added', f)
   }
 
   const hint = (state: ReturnType<typeof useAirport>, code: string) =>
@@ -648,11 +652,11 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const save = async (list: Stay[], message: string) => {
+  const save = async (list: Stay[], message: string, added?: Stay) => {
     setSaving(true)
     try {
       await saveMoment({ ...moment, stays: list.sort((x, y) => x.check_in.localeCompare(y.check_in)) })
-      say(message)
+      say(message, added && (moment.end_date ?? moment.start_date) >= todayStr() && /added/.test(message) ? calendarOffer(moment.id, `s:${added.id}`) : undefined)
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save. Try again.')
@@ -665,7 +669,7 @@ export function StayForm({ moment, stay, city: forCity, onClose }: { moment: Mom
     if (!name.trim()) return setError('Add the name of the place you stayed.')
     if (checkOut && checkOut < checkIn) return setError('Check-out is before check-in.')
     const s: Stay = { id: stay?.id ?? uid(), name: name.trim(), city: moment.cities.find((c) => c.id === cityId)?.name ?? home.name, check_in: checkIn, check_out: checkOut || checkIn, confirmation: confirmation.trim().toUpperCase(), note: note.trim(), photo_id: photoId, ...(bookedVia.trim() ? { booked_via: bookedVia.trim() } : {}), booked }
-    save([...moment.stays.filter((x) => x.id !== s.id), s], stay ? 'Stay saved' : 'Stay added')
+    save([...moment.stays.filter((x) => x.id !== s.id), s], stay ? 'Stay saved' : 'Stay added', s)
   }
 
   return (

@@ -1,3 +1,4 @@
+import { calendarOffer, openCalendar } from './calendar'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AiError, PREF_QUESTIONS, askPlanner, buildAdditions, buildPlan, decideFinal, type AiAddition, type AiContext, type AiPlan, type AiTurn } from '../lib/ai'
 import { locatePlan, mergePlaces, planStops, toDraft, unmergePlaces, type Located, type MergedPlace } from '../lib/aiPlan'
@@ -189,6 +190,9 @@ function PlanCard({ built, start, onStart, onAdd, onUndo, onEdit, onMerge, savin
             <button type="button" className="btn" onClick={() => go(`moments/${savedId}`)}>
               Open the trip
             </button>
+            <button type="button" className="btn btn-quiet" onClick={() => openCalendar(savedId)}>
+              <Icon name="calendar" size={16} /> Add to calendar
+            </button>
             <button type="button" className="btn btn-quiet" onClick={onUndo} disabled={saving}>
               {saving ? 'Removing' : 'Undo, remove it'}
             </button>
@@ -344,7 +348,7 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
       const moment = await planToMoment(toDraft(b.plan, b.located, first))
       const saved = b.savedId ? { ...moment, id: b.savedId } : moment
       await saveMoment(saved)
-      say(b.savedId ? 'Trip updated from your chat' : 'Trip added from your chat')
+      say(b.savedId ? 'Trip updated from your chat' : 'Trip added from your chat', calendarOffer(saved.id))
       return saved.id
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : 'Could not save the trip. Try again.')
@@ -398,7 +402,7 @@ export function AiChat({ onEdit }: { onEdit: (plan: AiPlan) => void }) {
     const result = mergePlaces(trip, adds)
     if (!result.added.length) return { tripId, title: trip.title, added: [], skipped: result.skipped }
     await saveMoment(result.moment)
-    say(`${plural(result.added.length, 'place')} added to “${trip.title}”`)
+    say(`${plural(result.added.length, 'place')} added to “${trip.title}”`, calendarOffer(trip.id))
     return { tripId, title: trip.title, added: result.added, skipped: result.skipped }
   }
 

@@ -191,6 +191,8 @@ button.photo { transition: transform 0.2s ease; }
 .back:hover { color: var(--ink); }
 .splash { min-height: 100dvh; display: grid; place-items: center; padding: 2rem; }
 .toast { position: fixed; left: 50%; bottom: 2rem; transform: translateX(-50%); z-index: 400; background: var(--ink); color: #fff; padding: 0.7rem 1.3rem; border-radius: 999px; font-size: 0.92rem; font-weight: 650; box-shadow: 0 12px 30px -10px rgba(29, 26, 77, 0.7); }
+.toast.has-action { display: flex; align-items: center; gap: 0.8rem; padding: 0.45rem 0.5rem 0.45rem 1.3rem; max-width: calc(100vw - 1.5rem); }
+.toast button { flex: none; border: 0; border-radius: 999px; padding: 0.45rem 0.9rem; background: var(--sun); color: var(--ink); font: inherit; font-weight: 750; cursor: pointer; white-space: nowrap; }
 
 .names { font-weight: 800; font-stretch: 84%; font-size: clamp(2.5rem, 6.2vw, 4.6rem); line-height: 0.95; letter-spacing: -0.02em; }
 .names.names-small { font-size: clamp(2.2rem, 7vw, 3.4rem); }
@@ -1580,4 +1582,31 @@ button.place-pic:hover, a.place-pic:hover { transform: scale(1.06) rotate(-2deg)
 }
 @media (prefers-reduced-motion: reduce) {
   .jbook, .jleaf, .jbook.is-single .jleaf, .jbook.is-single .jleaf.is-flipped { transition: none; }
+}
+
+/* ───────── Add to calendar ───────── */
+.cal { display: grid; gap: 1.2rem; padding: 1.1rem 1.5rem 1.5rem; }
+@media (max-width: 560px) {
+  .cal { padding: 0.9rem 1rem 1.2rem; }
+}
+.cal h3 { font-size: 0.95rem; font-weight: 800; margin: 0 0 0.45rem; }
+.cal-all { padding: 0.9rem 1rem; border-radius: var(--r-md); background: var(--sun-soft); display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.cal-all h3, .cal-all p { flex-basis: 100%; margin: 0; }
+.cal-all p { font-size: 0.92rem; font-weight: 550; line-height: 1.4; }
+.cal-all .cal-note { font-size: 0.8rem; color: var(--ink-2); margin-top: 0.2rem; }
+.cal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; max-height: 19rem; overflow-y: auto; }
+.cal-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; padding: 0.4rem 0.5rem; border-radius: 12px; background: var(--paper); }
+.cal-row.is-fresh { background: var(--pink-soft); }
+.cal-row-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--c); color: var(--ink); }
+.cal-row.c-violet .cal-row-icon { color: #fff; }
+.cal-row-text { display: grid; min-width: 0; }
+.cal-row-text strong { font-size: 0.92rem; font-weight: 750; line-height: 1.25; overflow-wrap: anywhere; }
+.cal-row-text small { font-size: 0.78rem; font-weight: 550; color: var(--ink-2); }
+.cal-targets { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; }
+.cal-target { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.28rem 0.75rem 0.28rem 0.32rem; border: 0; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--ink); font: inherit; font-size: 0.82rem; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.cal-target:hover { box-shadow: inset 0 0 0 2px var(--ink); }
+.cal-target .logo { border-radius: 50%; }
+@media (max-width: 560px) {
+  .cal-row { grid-template-columns: auto minmax(0, 1fr); }
+  .cal-row .cal-targets { grid-column: 1 / -1; padding-left: 2.3rem; }
 }

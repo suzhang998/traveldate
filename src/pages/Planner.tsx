@@ -1,3 +1,4 @@
+import { calendarOffer } from '../components/calendar'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Mode } from '../lib/types'
 import { useStore } from '../lib/store'
@@ -264,7 +265,7 @@ export function PlannerPage() {
       }
       const moment = await planToMoment(plan)
       await saveMoment(moment)
-      say('Plan created')
+      say('Plan created', calendarOffer(moment.id))
       go(`moments/${moment.id}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the plan. Try again.')

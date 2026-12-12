@@ -1,3 +1,4 @@
+import { openCalendar } from '../components/calendar'
 import { BookingCheck, FlightsToBook, useToBookCount } from '../components/bookcheck'
 import { useMemo, useState } from 'react'
 import type { Flight, Kind, Media, Moment } from '../lib/types'
@@ -7,7 +8,7 @@ import { isUpcoming } from '../lib/stats'
 import { momentColor, type ColorName } from '../lib/colors'
 import { themeFor, THEME_NAMES } from '../lib/themes'
 import { byCountry, cityNights, duration, mediaForCity, modeOf, staysForCity, type CityGroup, type CountryGroup } from '../lib/cities'
-import { daysBetween, fmtDate, fmtRange, hashStr, plural } from '../lib/util'
+import { daysBetween, fmtDate, fmtRange, hashStr, plural, todayStr } from '../lib/util'
 import { Lightbox } from '../components/Lightbox'
 import { MomentForm } from '../components/MomentForm'
 import { PdfTripButton } from '../components/PdfTrip'
@@ -380,6 +381,11 @@ export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {
           <button type="button" className="chip-btn" onClick={() => setEditing(true)}>
             <Icon name="pencil" size={14} /> Edit
           </button>
+          {(moment.end_date ?? moment.start_date) >= todayStr() && (
+            <button type="button" className="chip-btn" onClick={() => openCalendar(moment.id)}>
+              <Icon name="calendar" size={14} /> Add to calendar
+            </button>
+          )}
           {confirming ? (
             <>
               <button type="button" className="chip-btn chip-btn-danger" onClick={remove}>

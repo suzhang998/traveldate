@@ -23,13 +23,21 @@ export interface UploadProgress {
   name: string
 }
 
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
 interface Store extends AllData {
   mode: Backend['mode']
   status: Status
   error: string
   user: SessionUser | null
   toast: string
-  say(message: string): void
+  /** A button offered with the message, e.g. "Add to calendar" after adding a flight. */
+  toastAction: ToastAction | null
+  say(message: string, action?: ToastAction): void
+  dismissToast(): void
   signIn(email: string, password: string): Promise<void>
   signOut(): Promise<void>
   reload(): Promise<void>
@@ -81,6 +89,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('')
   const [user, setUser] = useState<SessionUser | null>(null)
   const [toast, setToast] = useState('')
+  const [toastAction, setToastAction] = useState<ToastAction | null>(null)
   const toastTimer = useRef<number>(0)
   const [sync, setSync] = useState<'live' | 'off'>('off')
   const latest = useRef(data) // what is on screen now, for comparing with a background refresh
@@ -149,10 +158,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAi((a) => (a.shared === 'yes' && a.key === key && a.eventsKey === eventsKey && a.searchKey === searchKey && a.prefs.join('\n') === prefs.join('\n') ? a : { key, eventsKey, searchKey, prefs, shared: 'yes' }))
   }, [])
 
-  const say = useCallback((message: string) => {
+  const say = useCallback((message: string, action?: ToastAction) => {
     setToast(message)
+    setToastAction(action ?? null)
     window.clearTimeout(toastTimer.current)
-    toastTimer.current = window.setTimeout(() => setToast(''), 3200)
+    // A message that offers something stays long enough to be read and tapped.
+    toastTimer.current = window.setTimeout(() => setToast(''), action ? 9000 : 3200)
+  }, [])
+  const dismissToast = useCallback(() => {
+    window.clearTimeout(toastTimer.current)
+    setToast('')
   }, [])
 
   const load = useCallback(async () => {
@@ -249,6 +264,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       error,
       user,
       toast,
+      toastAction,
+      dismissToast,
       say,
       reload: load,
       sync,
@@ -360,7 +377,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setData((d) => ({ ...d, chapters: d.chapters.filter((x) => x.id !== id), media: d.media.filter((x) => x.chapter_id !== id) }))
       },
     }
-  }, [data, status, error, user, toast, say, load, sync, ai, journal, syncShared])
+  }, [data, status, error, user, toast, toastAction, dismissToast, say, load, sync, ai, journal, syncShared])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }

@@ -1,6 +1,7 @@
 import { useStore } from './lib/store'
 import { useRoute } from './lib/router'
 import { Icon, Link } from './components/ui'
+import { CalendarHost } from './components/calendar'
 import { Home } from './pages/Home'
 import { MapPage } from './pages/MapPage'
 import { MomentDetail, Moments } from './pages/Moments'
@@ -24,7 +25,7 @@ const TABS = [
 ]
 
 export function App() {
-  const { status, error, settings, mode, toast, reload } = useStore()
+  const { status, error, settings, mode, toast, toastAction, dismissToast, reload } = useStore()
   const route = useRoute()
   const section = route[0] ?? ''
 
@@ -97,9 +98,21 @@ export function App() {
         ))}
       </nav>
 
+      <CalendarHost />
       {toast && (
-        <div className="toast" role="status">
+        <div className={`toast ${toastAction ? 'has-action' : ''}`} role="status">
           {toast}
+          {toastAction && (
+            <button
+              type="button"
+              onClick={() => {
+                dismissToast()
+                toastAction.run()
+              }}
+            >
+              {toastAction.label}
+            </button>
+          )}
         </div>
       )}
     </div>

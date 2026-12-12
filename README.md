@@ -374,6 +374,22 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
 - **How we met.** Paste a conversation with one message per line
   (`Saura: hey`), or import `message_1.json` from an Instagram / Messenger data
   export. For dating apps and iMessage, add screenshots to the chapter.
+- **Add to calendar.** An upcoming trip's page has an **Add to calendar**
+  button. It opens a sheet with the whole trip as one calendar file (the
+  trip dates, every flight, stay and journey, and every place filed under a
+  day), and each of those on its own. **Apple** downloads a standard `.ics`
+  file, which Apple Calendar and Outlook open directly; **Google** opens
+  Google Calendar with that one event filled in. The file carries reminders
+  (a flight a day and three hours before, a train or bus two hours before, a
+  stay and the trip at 9:00 the day before, a planned place the evening
+  before); Google sets its own default reminder. Times are the local times
+  you typed, with no time zone, so 18:05 stays 18:05 wherever the phone is.
+  Adding the same thing again updates it in most calendars. The same button
+  is offered in the message shown right after a trip, flight, stay, journey
+  or dated place is added, and on a trip the planning assistant has just
+  added. Nothing is sent anywhere by the site; a calendar on the phone does
+  not change by itself when the trip changes, so add it again after edits.
+  The code is in `src/lib/calendar.ts` and `src/components/calendar.tsx`.
 - **Journal.** A book for every trip that has started, in the top bar before
   Year in review. It opens on a cover and you turn the pages (click or tap a
   page, swipe, the arrow keys, or the buttons under the book). The first
@@ -431,6 +447,7 @@ src/
     aiPlan.ts           turns the assistant's plan into dated cities and a trip
     brands.ts           which company a booking belongs to, for its logo
     bookings.ts         what needs booking on a trip, and whether it is
+    calendar.ts         a trip as calendar events: the .ics file and Google Calendar links
     journal.ts          the journal: entries, the written summary of a trip, the book's pages
     journalFit.ts       fitting text to the book's pages by measuring it
     around.ts           where you are today, public holidays and events nearby

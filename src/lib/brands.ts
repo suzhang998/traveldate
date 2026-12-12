@@ -131,6 +131,8 @@ export function siteDomain(url: string): string {
  * to the companies' published colours, not official swatches.
  */
 const SITE_COLORS: Record<string, [string, string]> = {
+  'apple.com': ['#1d1d1f', '#fff'],
+  'calendar.google.com': ['#4285f4', '#fff'],
   'airbnb.com': ['#ff385c', '#fff'],
   'booking.com': ['#003b95', '#fff'],
   'trip.com': ['#3264ff', '#fff'],

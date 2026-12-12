@@ -1,3 +1,4 @@
+import { calendarOffer } from './calendar'
 import { BookedField, CityToBook } from './bookcheck'
 import { rideBooked } from '../lib/bookings'
 import { Logo } from './logo'
@@ -665,11 +666,12 @@ function useSave(moment: Moment, onClose: () => void) {
   const { saveMoment, say } = useStore()
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const save = async (cities: CityStop[], message: string) => {
+  const save = async (cities: CityStop[], message: string, added?: string) => {
     setSaving(true)
     try {
       await saveMoment({ ...moment, cities: [...cities].sort((a, b) => a.arrive.localeCompare(b.arrive)) })
-      say(message)
+      // `added` is the calendar key of something new with a date: offer to put it in the calendar.
+      say(message, added && (moment.end_date ?? moment.start_date) >= todayStr() ? calendarOffer(moment.id, added) : undefined)
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save. Try again.')
@@ -857,7 +859,7 @@ function TransportForm({ moment, city, ride, onClose }: { moment: Moment; city: 
       id: ride?.id ?? uid(), mode, from_name: origin.name, from_lat: origin.lat, from_lng: origin.lng,
       depart, arrive, operator: operator.trim(), number: number.trim(), seat: seat.trim(), confirmation: confirmation.trim().toUpperCase(), note: note.trim(), booked,
     }
-    save(withRides([...city.transports.filter((t) => t.id !== next.id), next]), ride ? 'Journey saved' : 'Journey added')
+    save(withRides([...city.transports.filter((t) => t.id !== next.id), next]), ride ? 'Journey saved' : 'Journey added', ride ? undefined : `r:${next.id}`)
   }
 
   return (
@@ -1044,7 +1046,7 @@ function SpotForm({ moment, city, spot, onClose }: { moment: Moment; city: CityS
     e.preventDefault()
     if (!name.trim()) return setError('Give the place a name.')
     const next: Spot = { id: spot?.id ?? uid(), name: name.trim(), kind, done, day: day || null, note: note.trim(), lng: coords?.[0] ?? null, lat: coords?.[1] ?? null, photo_id: photoId, web_pic: webPic, ...(book ? { book } : {}) }
-    save(withSpots(spot ? city.spots.map((s) => (s.id === next.id ? next : s)) : [...city.spots, next]), spot ? 'Place saved' : 'Place added')
+    save(withSpots(spot ? city.spots.map((s) => (s.id === next.id ? next : s)) : [...city.spots, next]), spot ? 'Place saved' : 'Place added', spot || !next.day ? undefined : `p:${next.id}`)
   }
 
   return (
