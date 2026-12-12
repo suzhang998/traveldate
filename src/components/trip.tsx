@@ -53,87 +53,106 @@ function BookedWithField({ value, onChange }: { value: string; onChange: (v: str
   )
 }
 
-export function BoardingPass({ flight, onEdit }: { flight: Flight; onEdit?: () => void }) {
+/**
+ * A flight as a boarding pass, kept short. The same flight taken by both of you is one pass with
+ * both names on it, not two. The pass shows what you look for at a glance: who, the airline and
+ * number, the two airports with their times, the date, the booking reference and who it was
+ * booked with. Seats, e-ticket numbers and the distance sit behind "Details", where each
+ * traveller's own record can be edited.
+ */
+export function BoardingPass({ flights, onEdit }: { flights: Flight[]; onEdit?: (flight: Flight) => void }) {
   const { settings } = useStore()
+  const [open, setOpen] = useState(false)
+  const flight = flights[0]
   const km = Math.round(flightKm(flight))
   const air = airlineBrand(flight.number, flight.airline)
-  const via = flight.booked_via ? brandIn(flight.booked_via) : null
+  const vias = [...new Set(flights.map((f) => f.booked_via).filter(Boolean))] as string[]
+  const via = vias[0] ? brandIn(vias[0]) : null
+  const refs = [...new Set(flights.map((f) => f.confirmation).filter(Boolean))]
+  const who = flights.length > 1 ? [...new Set([...flights].sort((x, y) => x.who.localeCompare(y.who)).map((f) => whoLabel(f.who, settings)))].join(' & ') : whoLabel(flight.who, settings)
+  const nextDay = flight.arrive.slice(0, 10) > flight.depart.slice(0, 10) && flight.depart.length >= 10
+  const more = flights.length > 1 || flights.some((f) => f.seat || f.ticket)
   return (
-    <article className={`pass who-${flight.who}`}>
+    <article className={`pass ${flights.length > 1 ? 'who-both' : `who-${flight.who}`} ${open ? 'is-open' : ''}`}>
       <div className="pass-main">
         <p className="pass-top">
-          <span className="pass-who">{whoLabel(flight.who, settings)}</span>
+          <span className="pass-who">{who}</span>
           <span className="pass-airline">
-            {air && <Logo domain={air.domain} name={air.name} size={22} />}
+            {air && <Logo domain={air.domain} name={air.name} size={18} />}
             {flight.airline || 'Flight'} <span className="pass-no">{flight.number}</span>
           </span>
         </p>
         <div className="pass-route">
           <div>
             <strong>{flight.from || '???'}</strong>
-            <span>{flight.from_city}</span>
+            <span>
+              <b>{timeOf(flight.depart) || 'No time'}</b>
+              <i>{flight.from_city}</i>
+            </span>
           </div>
-          <div className="pass-line" aria-hidden="true">
-            <Icon name="plane" size={22} />
+          <div className="pass-line">
+            <Icon name="plane" size={18} />
+            <span className="pass-date">{fmtShort(flight.depart) || 'No date'}</span>
           </div>
           <div className="pass-to">
             <strong>{flight.to || '???'}</strong>
-            <span>{flight.to_city}</span>
+            <span>
+              <i>{flight.to_city}</i>
+              <b>
+                {timeOf(flight.arrive) || 'No time'}
+                {nextDay && <sup title="Arrives the next day">+1</sup>}
+              </b>
+            </span>
           </div>
         </div>
-        <dl className="pass-facts">
-          <div>
-            <dt>Date</dt>
-            <dd>{fmtShort(flight.depart) || 'Not set'}</dd>
-          </div>
-          <div>
-            <dt>Departs</dt>
-            <dd>{timeOf(flight.depart) || 'Not set'}</dd>
-          </div>
-          <div>
-            <dt>Arrives</dt>
-            <dd>{timeOf(flight.arrive) || 'Not set'}</dd>
-          </div>
-          {km > 0 && (
-            <div>
-              <dt>Distance</dt>
-              <dd>{km.toLocaleString()} km</dd>
-            </div>
-          )}
-        </dl>
       </div>
       <div className="pass-stub">
         <dl>
           <div>
-            <dt>Seats</dt>
-            <dd>{flight.seat || 'Not set'}</dd>
-          </div>
-          <div>
             <dt>Booking</dt>
-            <dd>{flight.confirmation || 'Not set'}</dd>
+            <dd>{refs.length === 0 ? 'Not set' : refs.length === 1 ? refs[0] : `${refs.length} references`}</dd>
           </div>
-          {flight.ticket && (
+          {vias[0] && (
             <div>
-              <dt>E-ticket</dt>
-              <dd className="pass-ticket">{flight.ticket}</dd>
-            </div>
-          )}
-          {flight.booked_via && (
-            <div>
-              <dt>Booked with</dt>
+              <dt className="sr-only">Booked with</dt>
               <dd className="pass-via">
-                {via && <Logo domain={via.domain} name={via.name} size={18} />}
-                {flight.booked_via}
+                {via && <Logo domain={via.domain} name={via.name} size={16} />}
+                {vias[0]}
               </dd>
             </div>
           )}
         </dl>
-        {onEdit && (
-          <button type="button" className="chip-btn" onClick={onEdit}>
-            <Icon name="pencil" size={14} /> Edit
-          </button>
-        )}
+        <div className="pass-acts">
+          {more && (
+            <button type="button" className="chip-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? 'Less' : 'Details'}
+            </button>
+          )}
+          {onEdit && flights.length === 1 && (
+            <button type="button" className="chip-btn pass-edit" onClick={() => onEdit(flight)} aria-label={`Edit flight ${flight.number}`} title="Edit">
+              <Icon name="pencil" size={14} />
+            </button>
+          )}
+        </div>
       </div>
+      {open && (
+        <ul className="pass-more">
+          {flights.map((f) => (
+            <li key={f.id}>
+              <strong>{whoLabel(f.who, settings)}</strong>
+              <span>Seat {f.seat || 'not set'}</span>
+              {f.ticket && <span>E-ticket {f.ticket}</span>}
+              {refs.length > 1 && f.confirmation && <span>Booking {f.confirmation}</span>}
+              {onEdit && flights.length > 1 && (
+                <button type="button" className="chip-btn pass-edit" onClick={() => onEdit(f)} aria-label={`Edit ${whoLabel(f.who, settings)}'s flight ${f.number}`} title="Edit">
+                  <Icon name="pencil" size={14} />
+                </button>
+              )}
+            </li>
+          ))}
+          {km > 0 && <li className="pass-more-note">{km.toLocaleString()} km in the air</li>}
+        </ul>
+      )}
     </article>
   )
 }
@@ -467,7 +486,7 @@ export function FlightForm({ moment, flight, onClose, startWithTicket }: { momen
         <div className="row">
           <label className="field">
             <span>E-ticket number (optional)</span>
-            <input value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="014-2340576174" maxLength={20} />
+            <input value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="000-1234567890" maxLength={20} />
           </label>
           <BookedWithField value={bookedVia} onChange={setBookedVia} />
         </div>

@@ -230,6 +230,12 @@ Netlify and Cloudflare Pages work the same way: build `npm run build`, publish
   The Tavily and Ticketmaster keys are pasted in Settings → Special today and
   shared between the two of you through the database. The code is in
   `src/lib/around.ts`.
+- **Boarding passes.** Each flight is a short pass: who, the airline and
+  number, both airports with their times, the date, the booking reference
+  and who it was booked with. The same flight taken by both of you (same
+  number, airports and departure) is one pass with both names, not two.
+  Seats, e-ticket numbers and the distance are behind **Details**, where
+  each person's own record has its edit button.
 - **Company logos.** Booking links, boarding passes, stays and rides show the
   company's own logo: Trip.com, Airbnb, Booking.com, the airline (from the
   flight number), VIA Rail and other operators. Flights and stays have a

@@ -302,6 +302,18 @@ export function Moments() {
   )
 }
 
+/** Flights in their order, with the same flight taken by each of you (same number, airports and departure) put together. */
+function sameFlights(flights: Flight[]): Flight[][] {
+  const groups = new Map<string, Flight[]>()
+  for (const f of flights) {
+    // A flight with no number or no time yet is not assumed to be the same as another.
+    const key = f.number && f.depart ? `${f.number}|${f.from}|${f.to}|${f.depart}` : f.id
+    groups.set(key, [...(groups.get(key) ?? []), f])
+  }
+  // Two records for the same person, or one already marked "both", are not a pair to merge.
+  return [...groups.values()].flatMap((g) => (new Set(g.map((f) => f.who)).size === g.length && !g.some((f) => f.who === 'both') ? [g] : g.map((f) => [f])))
+}
+
 /** "3 to book" on a trip's card, when the trip is still ahead and not everything on it is booked. */
 function ToBookTag({ moment }: { moment: Moment }) {
   const n = useToBookCount(moment)
@@ -412,7 +424,7 @@ export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {
               <Icon name="plane" size={20} />
             </span>
             Flights
-            {moment.flights.length > 0 && <span className="plan-count">{moment.flights.length}</span>}
+            {moment.flights.length > 0 && <span className="plan-count">{sameFlights(moment.flights).length}</span>}
           </h2>
           <div className="plan-actions">
             <button type="button" className="btn btn-quiet" onClick={() => setFlightForm('ticket')}>
@@ -430,8 +442,8 @@ export function MomentDetail({ id, cityId }: { id: string; cityId?: string }) {
         />
         {moment.flights.length === 0 ? null : (
           <div className="pass-grid">
-            {moment.flights.map((f) => (
-              <BoardingPass key={f.id} flight={f} onEdit={() => setFlightForm(f)} />
+            {sameFlights(moment.flights).map((group) => (
+              <BoardingPass key={group[0].id} flights={group} onEdit={(f) => setFlightForm(f)} />
             ))}
           </div>
         )}
